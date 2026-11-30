@@ -284,6 +284,35 @@ def test_copy_wa_payload_includes_bet_ticket_labels(browser: Browser, tmp_path):
     page.close()
 
 
+def test_copy_all_races_includes_full_payloads_for_skip_races(browser: Browser, tmp_path):
+    races = [
+        _make_race(race_number=1, bet_ticket_bets=[_qin_bet([1, 2])], results_available=False),
+        _make_race(race_number=2, bet_ticket_bets=[], results_available=False),
+    ]
+    url = _render_to_file(races, tmp_path)
+    page = browser.new_page()
+    page.add_init_script("""
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {writeText: text => {
+            window.__copiedText = text;
+            return Promise.resolve();
+          }}
+        });
+    """)
+    page.goto(url)
+    page.wait_for_load_state('networkidle')
+
+    page.click('[data-testid="copy-all-races"]')
+    page.wait_for_function("window.__copiedText !== undefined")
+    copied = page.evaluate("window.__copiedText")
+
+    assert '*R1 ·' in copied
+    assert '*R2 ·' in copied
+    assert 'NO SYSTEM BET' in copied
+    assert copied.count('For entertainment only') == 1
+    page.close()
+
+
 def test_copy_wa_payload_has_no_client_side_fabrication(browser: Browser, tmp_path):
     """STRICT contract: WA payload must NOT include MAIN bet labels that
     aren't in race.bet_ticket. Locked in by 2026-05-24 ticket-driven

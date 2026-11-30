@@ -91,3 +91,9 @@ def test_copy_all_button_present():
     html = generate_html(json.dumps(races), '2026-04-27 13:00:00', '2026/04/27')
     assert 'copy-all-btn' in html
     assert 'Copy all bets' in html
+
+
+def test_copy_all_races_button_present():
+    html = generate_html(json.dumps([_race(1)]), '2026-04-27 13:00:00', '2026/04/27')
+    assert 'copy-all-races-btn' in html
+    assert 'Copy all races' in html
