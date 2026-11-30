@@ -536,6 +536,7 @@ button {{ font-family:inherit; cursor:pointer; }}
       ⟳ Hard reload
     </button>
     <button id="copy-all-btn" class="wa-btn-all" style="margin-left:8px">Copy all bets</button>
+    <button id="copy-all-races-btn" class="wa-btn-all" data-testid="copy-all-races" style="margin-left:8px">Copy all races</button>
   </div>
 </div>
 
@@ -2862,6 +2863,25 @@ window.addEventListener('DOMContentLoaded', function() {{
       }} else {{
         fallback();
       }}
+    }});
+  }}
+  var copyAllRacesBtn = document.getElementById('copy-all-races-btn');
+  if (copyAllRacesBtn) {{
+    copyAllRacesBtn.addEventListener('click', function() {{
+      var fullWaButtons = document.querySelectorAll(
+        '#hero .wa-btn[data-testid^="copy-wa-R"]'
+      );
+      var payloads = [];
+      fullWaButtons.forEach(function(btn) {{
+        var payload = btn.dataset.payload || '';
+        if (payload) payloads.push(payload);
+      }});
+      if (payloads.length === 0) {{
+        copyAllRacesBtn.textContent = 'No races today';
+        setTimeout(function() {{ copyAllRacesBtn.textContent = 'Copy all races'; }}, 1500);
+        return;
+      }}
+      copyWA(payloads.join('\\n\\n---\\n\\n'), copyAllRacesBtn);
     }});
   }}
 }});
