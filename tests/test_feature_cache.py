@@ -5,6 +5,8 @@ import pytest
 from data import feature_cache as fc
 from ml.feature_schema import NUM_FEATURES
 
+_REAL_DB_SIGNATURE = fc._db_signature
+
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
@@ -100,3 +102,40 @@ class TestCacheInvalidation:
         assert fc.get("2026/05/13", 1, "X") is None
         files = sorted(p.name for p in tmp_path.glob("*.npz"))
         assert f"features_v{NUM_FEATURES}_sig00001.npz" in files
+
+    def test_db_signature_changes_when_feature_source_column_changes(self, tmp_path, monkeypatch):
+        import sqlite3
+
+        db_path = tmp_path / "history.db"
+        conn = sqlite3.connect(db_path)
+        conn.executescript("""
+            CREATE TABLE race_results (
+                race_date TEXT, race_number INTEGER, horse_name TEXT,
+                finish_position INTEGER, going TEXT
+            );
+            CREATE TABLE renavon_horses (horse_name TEXT, sire TEXT);
+            INSERT INTO race_results VALUES ('2026/05/13', 1, 'HORSE A', 1, 'GOOD');
+            INSERT INTO renavon_horses VALUES ('HORSE A', 'SIRE A');
+        """)
+        conn.commit()
+        conn.close()
+        monkeypatch.setattr(fc.config, "DB_PATH", db_path)
+        monkeypatch.setattr(fc, "_db_signature", _REAL_DB_SIGNATURE)
+
+        before = fc._db_signature()
+        conn = sqlite3.connect(db_path)
+        conn.execute("UPDATE race_results SET going='SOFT'")
+        conn.commit()
+        conn.close()
+
+        assert fc._db_signature() != before
+
+    def test_db_signature_fails_closed_when_database_is_unavailable(self, tmp_path, monkeypatch):
+        import sqlite3
+
+        monkeypatch.setattr(fc.config, "DB_PATH", tmp_path / "missing.db")
+        monkeypatch.setattr(fc, "_db_signature", _REAL_DB_SIGNATURE)
+
+        with pytest.raises(sqlite3.OperationalError):
+            fc._db_signature()
+        assert not (tmp_path / "missing.db").exists()

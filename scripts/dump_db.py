@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Refresh tracking_data/backup/db_core_dump.sql.gz from the live DB.
+"""Refresh the local-only tracking_data/backup/db_core_dump.sql.gz snapshot.
 
 Dumps only the tables that contain derived/ingested data not recoverable
 from the locally supplied Renavon exports (which cover renavon_* tables). Run after
-any meaningful DB change (post-race ingest, retrain, dividend backfill)
-and commit the updated dump file so a future DB loss is recoverable.
+any meaningful DB change (post-race ingest, retrain, dividend backfill) so a
+future local DB loss is recoverable.
+
+The dump contains prediction and ticket history and is intentionally excluded
+from Git. Keep it on this machine only.
 
 Usage:
   python3 -m scripts.dump_db
@@ -63,9 +66,8 @@ def main():
     # dropped, typo'd) writes an empty BEGIN/COMMIT and exits 0 — so check=True
     # above can NEVER catch it. barrier_trials was absent from CORE_TABLES for
     # months and restore_db silently recreated it empty (audit 2026-07-12).
-    # auto_dump.sh commits + pushes whenever the bytes change, so a silently
-    # truncated dump would overwrite the last good backup. Verify every table is
-    # really in there, and that a non-empty table produced INSERTs.
+    # Verify every table is really in the local dump, and that a non-empty
+    # table produced INSERTs, before replacing the local-only snapshot.
     import sqlite3
     conn = sqlite3.connect(str(db_path))
     counts = {}
@@ -95,7 +97,7 @@ def main():
     logger.info(f"✓ Wrote {DUMP_PATH.name} — {sz:.2f} MB")
     for t in CORE_TABLES:
         logger.info(f"  {t}: {counts[t]:,} rows")
-    logger.info("\nNext step: git add tracking_data/backup/db_core_dump.sql.gz && git commit")
+    logger.info("\nSnapshot remains local-only; it is not staged or pushed to Git.")
 
 
 if __name__ == '__main__':

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import pytest
 
-from data.scraper import truncated_races
+from data.scraper import _is_cancelled_race_page, _meeting_is_complete, truncated_races
 
 
 def _row(n, finishers, odds_rows, venue='ST'):
@@ -74,6 +74,17 @@ class TestDoesNotFlagLegitimateRaces:
 
     def test_empty_input(self):
         assert truncated_races([]) == []
+
+
+class TestCancelledRaces:
+    def test_cancelled_middle_race_does_not_keep_meeting_incomplete(self):
+        assert _meeting_is_complete([1, 2, 3, 4, 5, 7, 8, 9, 10, 11], [6])
+
+    def test_hkjc_cancelled_notice_is_recognized(self):
+        assert _is_cancelled_race_page("Race 6 has been cancelled. Refund arrangements apply.")
+        assert _is_cancelled_race_page("This race is declared abandoned.")
+        assert _is_cancelled_race_page("此場賽事宣佈取消。")
+        assert not _is_cancelled_race_page("Race 6 results are not available yet.")
 
 
 class TestAgainstTheRealDatabase:

@@ -3754,5 +3754,46 @@
       "jockey_win_rate \u00d7 jockey_form_30d": 0.735,
       "jockey_win_rate \u00d7 jt_pair_win_rate": 0.741
     }
+  },
+  {
+    "timestamp": "2026-12-03T10:17:45.538176",
+    "model_version": "20261203-101745",
+    "accuracy": 0.7379707813965957,
+    "precision": 0.1549079754601227,
+    "recall": 0.5008264462809917,
+    "logloss": 0.26465618363191923,
+    "brier_score": 0.0715236158340343,
+    "place_accuracy": 0.6688111513201984,
+    "n_samples": 48706,
+    "n_features": 23,
+    "feature_importance": {
+      "prior_win_rate": 0.03802705556154251,
+      "recent_form": 0.0738801434636116,
+      "jockey_win_rate": 0.07353933155536652,
+      "trainer_win_rate": 0.03427710011601448,
+      "field_size": 0.037541404366493225,
+      "field_rel_draw": 0.04353562742471695,
+      "cd_form_prior": 0.03505124896764755,
+      "class_level": 0.04203645512461662,
+      "freshness": 0.03316927328705788,
+      "going_performance": 0.033650271594524384,
+      "weight_vs_field": 0.033067215234041214,
+      "jockey_horse_coop": 0.03570420295000076,
+      "last_start_margin": 0.1419089138507843,
+      "class_change": 0.034876205027103424,
+      "horse_weight_change": 0.033926524221897125,
+      "horse_age": 0.03638438507914543,
+      "rating_change": 0.03424360975623131,
+      "jockey_form_30d": 0.036120977252721786,
+      "jt_pair_win_rate": 0.03633573651313782,
+      "early_speed": 0.03862636536359787,
+      "late_kick": 0.034152206033468246,
+      "mid_race_pace": 0.031150685623288155,
+      "sire_top3_rate_on_going": 0.028794996440410614
+    },
+    "high_correlations": {
+      "jockey_win_rate \u00d7 jockey_form_30d": 0.735,
+      "jockey_win_rate \u00d7 jt_pair_win_rate": 0.741
+    }
   }
 ]

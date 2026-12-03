@@ -355,6 +355,18 @@ class HorseDatabase:
         c.execute("CREATE INDEX IF NOT EXISTS idx_trials_horse_date ON barrier_trials(horse_name, trial_date)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_trials_date ON barrier_trials(trial_date)")
 
+        # Operational marker so cancelled meetings do not look incomplete on
+        # every subsequent historical scrape.
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS race_cancellations (
+                race_date TEXT NOT NULL,
+                race_number INTEGER NOT NULL,
+                reason TEXT DEFAULT '',
+                recorded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (race_date, race_number)
+            )
+        """)
+
         # Indexes
         c.execute("CREATE INDEX IF NOT EXISTS idx_plog_date_filled ON prediction_log(race_date, results_filled)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_plog_date ON prediction_log(race_date)")
@@ -375,6 +387,31 @@ class HorseDatabase:
         c.execute("CREATE INDEX IF NOT EXISTS idx_results_trainer_date ON race_results(trainer, race_date)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_results_jt_pair_date ON race_results(jockey, trainer, race_date)")
 
+        self.conn.commit()
+
+    def record_cancelled_race(self, race_date: str, race_number: int,
+                              reason: str = "") -> None:
+        self.conn.execute(
+            """INSERT INTO race_cancellations (race_date, race_number, reason)
+               VALUES (?, ?, ?)
+               ON CONFLICT(race_date, race_number) DO UPDATE SET
+                 reason=excluded.reason, recorded_at=CURRENT_TIMESTAMP""",
+            (race_date, int(race_number), reason),
+        )
+        self.conn.commit()
+
+    def get_cancelled_races(self, race_date: str) -> set[int]:
+        rows = self.conn.execute(
+            "SELECT race_number FROM race_cancellations WHERE race_date=?",
+            (race_date,),
+        ).fetchall()
+        return {int(row[0]) for row in rows}
+
+    def clear_cancelled_race(self, race_date: str, race_number: int) -> None:
+        self.conn.execute(
+            "DELETE FROM race_cancellations WHERE race_date=? AND race_number=?",
+            (race_date, int(race_number)),
+        )
         self.conn.commit()
 
     # ------------------------------------------------------------------

@@ -29,7 +29,8 @@ logger = logging.getLogger(__name__)
 RESULTS_BASE = "https://racing.hkjc.com/racing/information/English/Racing/LocalResults.aspx"
 
 
-async def scrape_meeting_results(race_date: str, max_races: int = 12) -> List[Dict]:
+async def scrape_meeting_results(race_date: str, max_races: int = 12,
+                                 cancelled_race_numbers: list[int] | None = None) -> List[Dict]:
     """Scrape all race results for a single meeting date.
 
     Uses requests + BeautifulSoup (fast, reliable for results pages which are
@@ -98,6 +99,12 @@ async def scrape_meeting_results(race_date: str, max_races: int = 12) -> List[Di
 
         race_data = _parse_tables(table_data, race_date, race_no, venue_hint=venue_hint)
         if not race_data or not race_data.get('entries'):
+            if _is_cancelled_race_page(page_text):
+                if cancelled_race_numbers is not None:
+                    cancelled_race_numbers.append(race_no)
+                logger.info(f"  Race {race_no}: HKJC confirms cancellation")
+                consecutive_empty = 0
+                continue
             consecutive_empty += 1
             if consecutive_empty >= EMPTY_TOLERANCE:
                 logger.info(f"  Race {race_no}: no results ({consecutive_empty} consecutive empty — end of card)")
@@ -116,7 +123,24 @@ async def scrape_meeting_results(race_date: str, max_races: int = 12) -> List[Di
     return races
 
 
-def _meeting_is_complete(race_numbers) -> bool:
+def _is_cancelled_race_page(page_text: str) -> bool:
+    text = (page_text or '').casefold()
+    return any(marker in text for marker in (
+        'this race has been cancelled',
+        'this race has been abandoned',
+        'this race is declared abandoned',
+        'race has been cancelled',
+        'race has been abandoned',
+        'has been cancelled',
+        'has been abandoned',
+        '此場賽事宣佈取消',
+        '此場賽事宣布取消',
+        '此賽事宣佈取消',
+        '此賽事宣布取消',
+    ))
+
+
+def _meeting_is_complete(race_numbers, cancelled_races=()) -> bool:
     """True when the stored race numbers form a contiguous 1..N card.
 
     `scrape_meeting_results` abandons a card after EMPTY_TOLERANCE consecutive
@@ -125,7 +149,7 @@ def _meeting_is_complete(race_numbers) -> bool:
     partial meetings forever (2025/11/15 is missing race 8 permanently).
     Treat a gap — or a missing race 1 — as "re-scrape me".
     """
-    numbers = {int(n) for n in race_numbers}
+    numbers = {int(n) for n in race_numbers} | {int(n) for n in cancelled_races}
     if not numbers:
         return False
     return numbers == set(range(1, max(numbers) + 1))
@@ -867,21 +891,34 @@ async def main():
         # number present, so the contiguity check alone calls the card
         # complete and freezes the truncation in place (2026-09-06).
         partial = truncated_races(stored)
-        if stored_races and _meeting_is_complete(stored_races) and not partial:
+        cancelled = db.get_cancelled_races(date_str)
+        if stored_races and _meeting_is_complete(stored_races, cancelled) and not partial:
             logger.info(f"Skipping {date_str} — already have "
-                        f"{len(stored_races)} races in DB")
+                        f"{len(stored_races)} races in DB and {len(cancelled)} confirmed cancellations")
             continue
         if partial:
             logger.warning(f"{date_str} has partially-published race(s) "
                            f"{partial} (first-four publish or missing odds) "
                            f"— re-scraping to repair")
         if stored_races:
-            missing = sorted(set(range(1, max(stored_races) + 1)) - set(stored_races))
+            missing = sorted(
+                set(range(1, max(stored_races) + 1)) - set(stored_races) - cancelled
+            )
             logger.warning(f"{date_str} is incomplete (missing race(s) "
                            f"{missing}) — re-scraping to repair")
 
         logger.info(f"Scraping results for {date_str}...")
-        races = await scrape_meeting_results(date_str)
+        newly_cancelled = []
+        races = await scrape_meeting_results(
+            date_str, cancelled_race_numbers=newly_cancelled,
+        )
+
+        for race in races:
+            db.clear_cancelled_race(date_str, race['race_no'])
+        for race_number in newly_cancelled:
+            db.record_cancelled_race(
+                date_str, race_number, reason="confirmed by HKJC results page",
+            )
 
         if races:
             db.ingest_race_day(races)
