@@ -28,6 +28,7 @@ NOT a general-purpose cache. Only valid for backtest semantics where:
   - the same race_results rows produce identical features
 """
 import hashlib
+import json
 import logging
 import sqlite3
 from pathlib import Path
@@ -47,31 +48,39 @@ _ENABLED: bool = False
 _CACHE: Dict[Tuple[str, int, str], np.ndarray] = {}
 _CACHE_PATH: Optional[Path] = None
 _DIRTY: bool = False  # True if any new entries since last save
+_CACHE_SOURCE_TABLES = ("race_results", "renavon_horses")
+_CACHE_ALGORITHM_VERSION = 2
 
 
 def _db_signature() -> str:
-    """Short hash of data-freshness signals — bumps when features may change.
-
-    Catches: new meetings (count + max_date), rating_change backfills
-    (sum_rating_change), and sectional backfills (sum_sectional_len).
-    Does NOT catch arbitrary in-place UPDATEs to other columns — those
-    are rare; the user can manually delete the cache file if needed.
-    """
+    """Hash the complete feature-source tables; fail if they cannot be read."""
+    digest = hashlib.sha256()
+    digest.update(f"feature-cache-v{_CACHE_ALGORITHM_VERSION}".encode("ascii"))
+    db_uri = f"{config.DB_PATH.resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
     try:
-        conn = sqlite3.connect(str(config.DB_PATH))
-        row = conn.execute("""
-            SELECT
-                COUNT(*),
-                COALESCE(MAX(race_date), ''),
-                COALESCE(SUM(rating_change), 0),
-                COALESCE(SUM(LENGTH(sectional_times)), 0)
-            FROM race_results
-        """).fetchone()
+        for table in _CACHE_SOURCE_TABLES:
+            schema = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                (table,),
+            ).fetchone()
+            if schema is None:
+                if table == "race_results":
+                    raise sqlite3.OperationalError(
+                        f"Feature cache source table missing: {table}"
+                    )
+                digest.update(f"missing:{table}".encode("utf-8"))
+                continue
+            digest.update(table.encode("utf-8"))
+            digest.update((schema[0] or "").encode("utf-8"))
+            for row in conn.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
+                digest.update(json.dumps(
+                    row, ensure_ascii=False, separators=(",", ":"), default=str,
+                ).encode("utf-8"))
+                digest.update(b"\n")
+    finally:
         conn.close()
-        signal = f"{row[0]}|{row[1]}|{row[2]}|{row[3]}"
-    except Exception:
-        signal = "0|||"
-    return hashlib.sha1(signal.encode()).hexdigest()[:8]
+    return digest.hexdigest()
 
 
 def _cache_path() -> Path:
@@ -82,11 +91,12 @@ def _cache_path() -> Path:
 def enable() -> None:
     """Turn the cache on for this process and load any existing file."""
     global _ENABLED, _CACHE, _CACHE_PATH, _DIRTY
-    _ENABLED = True
+    cache_path = _cache_path()
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _CACHE = {}
     _DIRTY = False
-    _CACHE_PATH = _cache_path()
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    _CACHE_PATH = cache_path
+    _ENABLED = True
     if _CACHE_PATH.exists():
         try:
             data = np.load(_CACHE_PATH, allow_pickle=False)

@@ -14,7 +14,7 @@ Runs in sequence:
                                                 (feeds dashboard banner)
   5d. scripts.clv_report --split-by-market-rank — CLV edge gauge (rank-2-3
                                                 disagreement CLV is the signal)
-  6. bash scripts/auto_dump.sh                — refresh DB snapshot, push
+  6. bash scripts/auto_dump.sh                — refresh local-only DB snapshot
 
 Skips shadow step if results/shadow_race_data_<date>.json is missing.
 Other steps are always-safe (skip internally if no relevant data).

@@ -8,15 +8,18 @@ what we actually bet.
 Phase 1: train top2 model on same 24 features but with is_top2 label.
 Phase 2: A/B compare top-N rankings on the backtest holdout.
 
-NO production code change — outputs reports only. Save to /tmp so we
-don't pollute models/. If results justify, the next step is wiring into
+NO production code change — outputs reports only. Save in a private user
+cache rather than models/. If results justify, the next step is wiring into
 the recommender.
 """
 import argparse
 import logging
+import os
 import pickle
+import stat
 import sys
 import sqlite3
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -41,7 +44,18 @@ from scripts.backtest import (
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
-TOP2_MODEL_PATH = Path("/tmp/top2_model_experiment.pkl")
+TOP2_MODEL_PATH = Path.home() / ".cache" / "hkjc-racing-analyzer" / "top2_model_experiment.pkl"
+
+
+def _ensure_private_model_dir():
+    model_dir = TOP2_MODEL_PATH.parent
+    if model_dir.is_symlink():
+        raise PermissionError(f"Refusing symlinked model cache directory: {model_dir}")
+    model_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    model_dir.chmod(0o700)
+    info = model_dir.stat()
+    if not stat.S_ISDIR(info.st_mode) or (hasattr(os, "getuid") and info.st_uid != os.getuid()):
+        raise PermissionError(f"Model cache directory is not owned by this user: {model_dir}")
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -147,14 +161,40 @@ def save_top2(model, calibrator, metrics):
         "n_features": NUM_FEATURES,
         "feature_names": list(FEATURE_NAMES),
     }
-    with open(TOP2_MODEL_PATH, "wb") as f:
-        pickle.dump(payload, f)
+    _ensure_private_model_dir()
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=TOP2_MODEL_PATH.parent, prefix=".top2-", delete=False,
+        ) as f:
+            tmp_path = Path(f.name)
+            pickle.dump(payload, f)
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, TOP2_MODEL_PATH)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     logger.info(f"Saved {TOP2_MODEL_PATH}")
 
 
 def load_top2():
-    with open(TOP2_MODEL_PATH, "rb") as f:
-        return pickle.load(f)
+    _ensure_private_model_dir()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(TOP2_MODEL_PATH, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise PermissionError("Experiment model artifact is not a regular file")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise PermissionError("Experiment model artifact is not owned by this user")
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            raise PermissionError("Experiment model artifact permissions must be 0600")
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
+            return pickle.load(f)
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 # ─────────────────────────────────────────────────────────────────────
