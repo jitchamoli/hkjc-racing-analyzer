@@ -127,25 +127,14 @@ def _load_pure_calibrator():
     global _PURE_CALIBRATOR, _PURE_CALIBRATOR_LOADED
     if _PURE_CALIBRATOR_LOADED:
         return _PURE_CALIBRATOR
-    import hashlib
-    import pickle
     from pathlib import Path
     pkl = Path(__file__).resolve().parent.parent / 'models' / 'pure_calibrator.pkl'
-    sha = pkl.with_suffix('.sha256')
     if not pkl.exists():
         _PURE_CALIBRATOR_LOADED = True
         return None
     try:
-        raw = pkl.read_bytes()
-        if not sha.exists():
-            logger.error("pure_calibrator .sha256 sidecar missing — refusing to "
-                         "load unsigned calibrator; edge math runs uncalibrated.")
-            return None
-        if hashlib.sha256(raw).hexdigest() != sha.read_text().strip():
-            logger.error("pure_calibrator checksum mismatch — edge math runs "
-                         "uncalibrated.")
-            return None
-        cal = pickle.loads(raw).get('calibrator')
+        from ml.integrity import _read_verified_pickle
+        cal = _read_verified_pickle(pkl, "pure calibrator").get('calibrator')
         if cal is None:
             # A correctly-signed payload whose key was renamed would otherwise
             # cache None for the life of the process — silently uncalibrated

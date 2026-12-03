@@ -919,11 +919,23 @@ class HorseDatabase:
         the rule engine in backtest. Returns rides AND runners keys so it serves
         both jockey (count_field='rides') and trainer ('runners')."""
         season_start = self._season_start_for(before_date)
-        row = self.conn.execute(
-            f"SELECT COUNT(*) AS n, COALESCE(SUM(is_winner),0) AS wins, "
-            f"COALESCE(SUM(is_top3),0) AS places FROM race_results "
-            f"WHERE {col} = ? AND race_date >= ? AND race_date < ? AND finish_position > 0",
-            (name, season_start, before_date)).fetchone()
+        if col == 'jockey':
+            query = (
+                "SELECT COUNT(*) AS n, COALESCE(SUM(is_winner),0) AS wins, "
+                "COALESCE(SUM(is_top3),0) AS places FROM race_results "
+                "WHERE jockey = ? AND race_date >= ? AND race_date < ? "
+                "AND finish_position > 0"
+            )
+        elif col == 'trainer':
+            query = (
+                "SELECT COUNT(*) AS n, COALESCE(SUM(is_winner),0) AS wins, "
+                "COALESCE(SUM(is_top3),0) AS places FROM race_results "
+                "WHERE trainer = ? AND race_date >= ? AND race_date < ? "
+                "AND finish_position > 0"
+            )
+        else:
+            raise ValueError(f"Unsupported person-stat column: {col}")
+        row = self.conn.execute(query, (name, season_start, before_date)).fetchone()
         n = row['n'] or 0
         if not n:
             return None

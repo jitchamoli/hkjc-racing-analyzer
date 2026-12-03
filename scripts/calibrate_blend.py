@@ -19,7 +19,7 @@ Usage:
 import argparse
 import hashlib
 
-from ml.integrity import write_signed_bytes
+from ml.integrity import write_checksummed_bytes
 import logging
 import os
 import pickle
@@ -138,7 +138,7 @@ def fit_and_save(probs, labels):
     sha = out.with_suffix('.sha256')
 
     raw = pickle.dumps(payload)
-    digest = write_signed_bytes(out, raw)
+    digest = write_checksummed_bytes(out, raw)
 
     logger.info(f"Saved blend calibrator → {out}")
     logger.info(f"  metadata: {metadata}")

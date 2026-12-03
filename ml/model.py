@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """XGBoost model for HKJC race prediction — train, predict, save, load."""
 
-import hashlib
 import math
 import pickle
 import logging
@@ -25,7 +24,7 @@ try:
 except ImportError:
     ML_AVAILABLE = False
 
-from ml.integrity import write_signed_bytes
+from ml.integrity import _read_verified_pickle, write_checksummed_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -102,28 +101,10 @@ class HKJCRacingMLModel:
         if ML_AVAILABLE:
             self._load_model()
 
-    def _checksum_path(self) -> Path:
-        return self.MODEL_FILE.with_suffix('.sha256')
-
     def _load_model(self):
         if self.MODEL_FILE.exists():
             try:
-                model_bytes = self.MODEL_FILE.read_bytes()
-
-                # Verify integrity — refuse to load without valid checksum
-                checksum_file = self._checksum_path()
-                if not checksum_file.exists():
-                    logger.error("Model checksum file missing — refusing to load unsigned model. "
-                                 "Retrain with: python3 -m scripts.train")
-                    return
-                expected = checksum_file.read_text().strip()
-                actual = hashlib.sha256(model_bytes).hexdigest()
-                if actual != expected:
-                    logger.error(f"Model checksum mismatch — file may be corrupted or tampered. "
-                                 f"Expected {expected[:16]}..., got {actual[:16]}...")
-                    return
-
-                data = pickle.loads(model_bytes)
+                data = _read_verified_pickle(self.MODEL_FILE, "production model")
 
                 # Verify feature count matches current schema
                 saved_n = data.get('n_features')
@@ -212,7 +193,7 @@ class HKJCRacingMLModel:
         }
 
         model_bytes = pickle.dumps(data)
-        write_signed_bytes(self.MODEL_FILE, model_bytes)
+        write_checksummed_bytes(self.MODEL_FILE, model_bytes)
 
         logger.info(f"Saved model version {self.model_version} (n_samples={n_samples})")
 

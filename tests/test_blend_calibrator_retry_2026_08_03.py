@@ -18,11 +18,10 @@ is lazy, so an auto-learn refit mid-process could poison the rest of the run.
 
 Successful loads must still be cached (the file is read once per process).
 """
-import pathlib
-
 import pytest
 
 import core.scorer as scorer
+import ml.integrity as integrity
 
 
 @pytest.fixture(autouse=True)
@@ -32,18 +31,18 @@ def _reset_cache():
     scorer.reset_blend_calibrator_cache()
 
 
-_REAL_READ_BYTES = pathlib.Path.read_bytes
+_REAL_READ_VERIFIED_PICKLE = integrity._read_verified_pickle
 
 
 def _count_calibrator_reads(monkeypatch, counter, fail=False):
-    def patched(self):
-        if self.name == "blend_calibrator.pkl":
+    def patched(path, label):
+        if path.name == "blend_calibrator.pkl":
             counter["n"] += 1
             if fail:
                 raise OSError("transient read failure")
-        return _REAL_READ_BYTES(self)
+        return _REAL_READ_VERIFIED_PICKLE(path, label)
 
-    monkeypatch.setattr("pathlib.Path.read_bytes", patched)
+    monkeypatch.setattr(integrity, "_read_verified_pickle", patched)
 
 
 class TestBlendCalibratorRetry:
