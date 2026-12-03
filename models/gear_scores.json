@@ -1,58 +1,58 @@
 {
   "_meta": {
-    "baseline_win_rate": 0.082645,
-    "n_total_rows": 60209,
+    "baseline_win_rate": 0.082649,
+    "n_total_rows": 60315,
     "prior_strength": 200,
     "lift_to_score": 2.0
   },
   "B": {
     "score": 49,
-    "n": 16886,
-    "win_rate": 0.0761,
+    "n": 16926,
+    "win_rate": 0.0762,
     "lift_pp": -0.65,
-    "effective_lift_pp": -0.65
+    "effective_lift_pp": -0.64
   },
   "TT": {
     "score": 50,
-    "n": 27633,
+    "n": 27691,
     "win_rate": 0.0832,
     "lift_pp": 0.05,
     "effective_lift_pp": 0.05
   },
   "V": {
     "score": 49,
-    "n": 2831,
-    "win_rate": 0.0798,
-    "lift_pp": -0.28,
-    "effective_lift_pp": -0.26
+    "n": 2834,
+    "win_rate": 0.0797,
+    "lift_pp": -0.29,
+    "effective_lift_pp": -0.27
   },
   "H": {
     "score": 51,
-    "n": 5906,
-    "win_rate": 0.0887,
-    "lift_pp": 0.61,
-    "effective_lift_pp": 0.59
+    "n": 5911,
+    "win_rate": 0.0886,
+    "lift_pp": 0.6,
+    "effective_lift_pp": 0.58
   },
   "P": {
     "score": 51,
-    "n": 1373,
-    "win_rate": 0.0881,
-    "lift_pp": 0.55,
-    "effective_lift_pp": 0.48
+    "n": 1377,
+    "win_rate": 0.0879,
+    "lift_pp": 0.52,
+    "effective_lift_pp": 0.46
   },
   "CP": {
     "score": 49,
-    "n": 5310,
-    "win_rate": 0.077,
+    "n": 5321,
+    "win_rate": 0.0771,
     "lift_pp": -0.56,
     "effective_lift_pp": -0.54
   },
   "XB": {
     "score": 49,
-    "n": 5927,
-    "win_rate": 0.0751,
-    "lift_pp": -0.76,
-    "effective_lift_pp": -0.73
+    "n": 5939,
+    "win_rate": 0.0749,
+    "lift_pp": -0.77,
+    "effective_lift_pp": -0.75
   },
   "BO": {
     "score": 55,
@@ -65,7 +65,7 @@
     "score": 47,
     "n": 1790,
     "win_rate": 0.0676,
-    "lift_pp": -1.5,
+    "lift_pp": -1.51,
     "effective_lift_pp": -1.35
   },
   "B1": {
