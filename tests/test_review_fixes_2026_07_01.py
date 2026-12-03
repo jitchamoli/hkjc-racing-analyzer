@@ -10,9 +10,6 @@
    won its last start (but lost earlier in the window) must yield last_margin=0
    and last_winner=True so beaten_margins scores it "Won last start".
 """
-import os
-import tempfile
-
 import pytest
 
 from ml.feature_schema import FEATURE_NAMES
@@ -42,17 +39,11 @@ def test_weight_vs_field_directional_heavy():
 
 
 @pytest.fixture
-def margins_db():
+def margins_db(tmp_path):
     from data.database import HorseDatabase
-    path = tempfile.mktemp(suffix=".db")
-    db = HorseDatabase(path)
+    db = HorseDatabase(str(tmp_path / "margins.db"))
     yield db
     db.conn.close()
-    for suf in ("", "-wal", "-shm"):
-        try:
-            os.remove(path + suf)
-        except OSError:
-            pass
 
 
 def _add(db, horse, date, rno, pos, margin, cls="3"):

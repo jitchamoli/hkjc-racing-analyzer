@@ -239,35 +239,15 @@ def _load_blend_calibrator():
     # mismatch cached None for the life of the process, so every later race ran
     # uncalibrated and a repaired artifact was never re-read. Failures now
     # retry on the next call; the happy path still reads the file once.
-    import hashlib, pickle
     from pathlib import Path
     repo_root = Path(__file__).resolve().parent.parent
     pkl = repo_root / 'models' / 'blend_calibrator.pkl'
-    sha = pkl.with_suffix('.sha256')
     if not pkl.exists():
         _BLEND_CALIBRATOR_LOADED = True
         return None
     try:
-        raw = pkl.read_bytes()
-        # Hard refusal on a missing sidecar, matching the main model's policy
-        # (ml/model.py): an unsigned calibrator is applied to every post-blend
-        # probability, so loading one unverified would silently distort edges,
-        # conviction tiers, and the bet ticket.
-        if not sha.exists():
-            logger.error(
-                "blend_calibrator .sha256 sidecar missing — refusing to load "
-                "unsigned calibrator; pipeline runs uncalibrated."
-            )
-            return None
-        expected = sha.read_text().strip()
-        actual = hashlib.sha256(raw).hexdigest()
-        if actual != expected:
-            logger.error(
-                f"blend_calibrator checksum mismatch — pipeline running uncalibrated. "
-                f"Expected {expected[:16]}..., got {actual[:16]}..."
-            )
-            return None
-        payload = pickle.loads(raw)
+        from ml.integrity import _read_verified_pickle
+        payload = _read_verified_pickle(pkl, "blend calibrator")
         _BLEND_CALIBRATOR = payload.get('calibrator')
         _BLEND_CALIBRATOR_LOADED = True
     except Exception as e:

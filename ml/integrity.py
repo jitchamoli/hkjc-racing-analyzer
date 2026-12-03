@@ -7,7 +7,9 @@ strictly worse than skipping the race.
 """
 from datetime import datetime, timedelta
 import hashlib
+import os
 import pickle
+import stat
 from pathlib import Path
 from typing import Dict, Any, Optional
 
@@ -82,8 +84,8 @@ def check_model_integrity(metadata: Dict[str, Any]) -> None:
         )
 
 
-def write_signed_bytes(path: Path, raw: bytes) -> str:
-    """Write an artifact and its .sha256 sidecar without a torn-write window.
+def write_checksummed_bytes(path: Path, raw: bytes) -> str:
+    """Stage an artifact and its checksum sidecar before replacing either.
 
     The three artifact writers (ml/model.py, scripts/calibrate_blend.py,
     scripts/calibrate_pure.py) used to do `path.write_bytes(...)` followed by
@@ -91,11 +93,11 @@ def write_signed_bytes(path: Path, raw: bytes) -> str:
     TRUNCATED pickle next to the previous digest, and every reader here is
     fail-closed — so the next race-day run could not load a model at all.
 
-    Both files are staged as .tmp and then renamed, so an interrupted save
-    leaves the previous artifact intact and loadable. Returns the digest.
+    Both files are staged before either is replaced. A staging failure leaves
+    the prior artifact intact; interruption between the two replacements can
+    leave a checksum mismatch, which readers reject rather than loading a
+    partial or unverified artifact. Returns the digest.
     """
-    import os
-
     path = Path(path)
     digest = hashlib.sha256(raw).hexdigest()
     sha_path = path.with_suffix('.sha256')
@@ -104,6 +106,8 @@ def write_signed_bytes(path: Path, raw: bytes) -> str:
     try:
         tmp.write_bytes(raw)
         sha_tmp.write_text(digest + '\n')
+        os.chmod(tmp, 0o600)
+        os.chmod(sha_tmp, 0o600)
         os.replace(tmp, path)
         os.replace(sha_tmp, sha_path)
     finally:
@@ -115,17 +119,59 @@ def write_signed_bytes(path: Path, raw: bytes) -> str:
     return digest
 
 
+def _read_artifact_file(path: Path, label: str) -> bytes:
+    """Read a model artifact only from a file and directory trusted by this user."""
+    path = Path(path)
+    try:
+        directory_info = path.parent.lstat()
+        if not stat.S_ISDIR(directory_info.st_mode):
+            raise IntegrityError(f"{label} directory is not a real directory: {path.parent}")
+        if directory_info.st_mode & 0o022:
+            raise IntegrityError(f"{label} directory is group/world-writable: {path.parent}")
+        if hasattr(os, 'getuid') and directory_info.st_uid != os.getuid():
+            raise IntegrityError(f"{label} directory is not owned by this user: {path.parent}")
+
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+        fd = os.open(path, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise IntegrityError(f"{label} is not a regular file: {path}")
+            if info.st_mode & 0o022:
+                raise IntegrityError(f"{label} is group/world-writable: {path}")
+            if hasattr(os, 'getuid') and info.st_uid != os.getuid():
+                raise IntegrityError(f"{label} is not owned by this user: {path}")
+            with os.fdopen(fd, 'rb') as artifact:
+                fd = -1
+                return artifact.read()
+        finally:
+            if fd >= 0:
+                os.close(fd)
+    except IntegrityError:
+        raise
+    except OSError as e:
+        raise IntegrityError(f"{label} could not be securely read: {e}") from e
+
+
 def _read_verified_pickle(path: Path, label: str) -> Dict[str, Any]:
-    """Load a pickle only after its .sha256 sidecar matches."""
+    """Load an owner-controlled pickle only after its .sha256 sidecar matches.
+
+    The checksum detects corruption; file ownership and permissions prevent
+    another local user from replacing both the artifact and checksum. This is
+    not a signature and does not protect against compromise of this account.
+    """
+    path = Path(path)
     if not path.exists():
         raise IntegrityError(f"{label} missing: {path}")
-
     sha_path = path.with_suffix('.sha256')
     if not sha_path.exists():
-        raise IntegrityError(f"{label} checksum sidecar missing: {sha_path}")
-
-    raw = path.read_bytes()
-    expected = sha_path.read_text().strip().split()[0].lower()
+        raise IntegrityError(f"{label} checksum sidecar missing (checksum file missing): {sha_path}")
+    raw = _read_artifact_file(path, label)
+    expected_raw = _read_artifact_file(sha_path, f"{label} checksum sidecar")
+    try:
+        expected = expected_raw.decode('ascii').strip().split()[0].lower()
+    except (UnicodeDecodeError, IndexError) as e:
+        raise IntegrityError(f"{label} checksum sidecar is invalid: {sha_path}") from e
     actual = hashlib.sha256(raw).hexdigest()
     if actual != expected:
         raise IntegrityError(
@@ -211,7 +257,7 @@ def check_grouped_fold_metadata(fold_metadata: Any) -> None:
 def check_production_model_artifact(model_path: Optional[Path] = None) -> Dict[str, Any]:
     """Validate the production HK model artifact used by the dashboard.
 
-    This is stricter than check_model_integrity(): it verifies the signed file,
+    This is stricter than check_model_integrity(): it verifies the checksummed file,
     feature schema, required model components, and grouped-fold metadata.
     """
     import config

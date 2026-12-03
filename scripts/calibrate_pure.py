@@ -32,7 +32,7 @@ Discipline (mirrors scripts/calibrate_blend.py)
 * Disable any cached pure calibrator during collection, so the isotonic is fit
   on the SAME (uncalibrated) domain it will later be applied to. Fitting a new
   isotonic on already-corrected output compounds the lift on every re-fit.
-* Signed with a .sha256 sidecar; core/… refuses to load it unsigned.
+* Written with a .sha256 checksum sidecar; core/… refuses missing or invalid checksums.
 
 Usage:
     python3 -m scripts.calibrate_pure
@@ -43,7 +43,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 
-from ml.integrity import write_signed_bytes
+from ml.integrity import write_checksummed_bytes
 import logging
 import pickle
 import sqlite3
@@ -135,7 +135,7 @@ def fit_and_save(probs, labels):
     payload = {'calibrator': iso, 'metadata': metadata}
 
     raw = pickle.dumps(payload)
-    digest = write_signed_bytes(OUT_PATH, raw)
+    digest = write_checksummed_bytes(OUT_PATH, raw)
 
     logger.info(f"Saved pure calibrator -> {OUT_PATH}")
     logger.info(f"  metadata: {metadata}")
