@@ -14,24 +14,24 @@
     "ci_high": 0.6873
   },
   "HIGH": {
-    "hit": 13,
-    "total": 42,
-    "rate": 0.3095,
-    "ci_low": 0.1907,
-    "ci_high": 0.4603
+    "hit": 11,
+    "total": 41,
+    "rate": 0.2683,
+    "ci_low": 0.1569,
+    "ci_high": 0.4193
   },
   "LOW": {
     "hit": 0,
-    "total": 3,
+    "total": 2,
     "rate": 0.0,
     "ci_low": 0.0,
-    "ci_high": 0.5615
+    "ci_high": 0.6576
   },
   "MED": {
     "hit": 4,
-    "total": 15,
-    "rate": 0.2667,
-    "ci_low": 0.109,
-    "ci_high": 0.5195
+    "total": 17,
+    "rate": 0.2353,
+    "ci_low": 0.0956,
+    "ci_high": 0.4726
   }
 }
