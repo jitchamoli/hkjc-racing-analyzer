@@ -114,7 +114,7 @@ def reset_pure_calibrator_cache() -> None:
 
 
 def _load_pure_calibrator():
-    """Lazy-load models/pure_calibrator.pkl. Returns None if absent.
+    """Lazy-load the verified production calibrator; fail if it is unavailable.
 
     An IsotonicRegression fitted on (pure_prob -> is_winner) over the disjoint
     70-85% calib fold by `python3 -m scripts.calibrate_pure`. Without it
@@ -129,24 +129,22 @@ def _load_pure_calibrator():
         return _PURE_CALIBRATOR
     from pathlib import Path
     pkl = Path(__file__).resolve().parent.parent / 'models' / 'pure_calibrator.pkl'
-    if not pkl.exists():
-        _PURE_CALIBRATOR_LOADED = True
-        return None
-    try:
-        from ml.integrity import _read_verified_pickle
-        cal = _read_verified_pickle(pkl, "pure calibrator").get('calibrator')
-        if cal is None:
-            # A correctly-signed payload whose key was renamed would otherwise
-            # cache None for the life of the process — silently uncalibrated
-            # with no log line, and no retry once the artifact is repaired.
-            logger.error("pure_calibrator payload has no 'calibrator' key — "
-                         "edge math runs uncalibrated; not caching.")
-            return None
-        _PURE_CALIBRATOR = cal
-        _PURE_CALIBRATOR_LOADED = True
-    except Exception as e:
-        logger.error(f"pure_calibrator load failed — edge math uncalibrated: {e}")
-        _PURE_CALIBRATOR = None
+    from ml.artifact_lock import production_artifact_lock
+    from ml.integrity import IntegrityError, _read_verified_pickle
+    with production_artifact_lock():
+        if _PURE_CALIBRATOR_LOADED:
+            return _PURE_CALIBRATOR
+        try:
+            cal = _read_verified_pickle(pkl, "pure calibrator").get('calibrator')
+            if cal is None or not hasattr(cal, 'predict'):
+                raise IntegrityError("pure calibrator payload has no usable 'calibrator'")
+            _PURE_CALIBRATOR = cal
+            _PURE_CALIBRATOR_LOADED = True
+        except Exception as e:
+            logger.error("pure_calibrator load failed; refusing uncalibrated output: %s", e)
+            if isinstance(e, IntegrityError):
+                raise
+            raise IntegrityError(f"pure calibrator could not be loaded: {e}") from e
     return _PURE_CALIBRATOR
 
 
@@ -217,8 +215,10 @@ def compute_pure_probs(horses: List[Dict], field_size: int = None,
             t2 = float(out.sum()) or 1.0
             probs = [float(p) / t2 for p in out]
         except Exception as e:
-            logger.warning("pure_calibrator.predict failed — edge math "
-                           "uncalibrated this run: %s", e)
+            from ml.integrity import IntegrityError
+            raise IntegrityError(
+                f"pure calibrator prediction failed: {e}"
+            ) from e
     return probs
 
 

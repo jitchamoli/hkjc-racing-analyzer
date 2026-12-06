@@ -1068,6 +1068,34 @@ function renderBetCard(race) {{
       '</div>';
   }}
 
+  // Actual bets are tracked separately from the frozen recommendation ticket.
+  // The control is enabled only when served by scripts.serve; static HTML
+  // remains view-only. Selections refer to frozen ticket line indexes.
+  var _placedLines = (race.bet_ticket && race.bet_ticket.bets || [])
+    .map(function(b, i) {{ return {{bet:b, index:i}}; }})
+    .filter(function(x) {{ return !x.bet.paper; }});
+  var _placedEntryHtml = '';
+  if (_placedLines.length && !race.results_available) {{
+    var _placedOptions = _placedLines.map(function(x) {{
+      var label = (x.bet.label || x.bet.pool || 'BET') + ' · ' + (x.bet.combos || 0) + ' combos';
+      var nums = (x.bet.legs || []).map(function(l) {{ return '#' + l.number; }}).join(', ');
+      var amount = Number(x.bet.amount || 0);
+      return '<label style="display:grid;grid-template-columns:20px 1fr 90px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)">' +
+        '<input type="checkbox" class="placed-bet-choice" data-ticket-index="' + x.index + '">' +
+        '<span>' + esc(label + ' · ' + nums) + '</span>' +
+        '<input class="placed-bet-stake" type="number" min="1" step="1" value="' + amount + '" aria-label="Actual stake for ' + esc(label) + '">' +
+      '</label>';
+    }}).join('');
+    _placedEntryHtml = '<details class="placed-bet-entry" style="display:none;margin-top:8px;font-size:.72rem" onclick="event.stopPropagation()" data-race-number="' + race.race_number + '">' +
+      '<summary style="cursor:pointer;color:var(--dim)">Record actual bets</summary>' +
+      '<div style="margin-top:6px">Select only the lines you placed; enter each actual stake. Market odds are snapshotted from this dashboard ticket.</div>' +
+      '<div style="margin-top:6px">' + _placedOptions + '</div>' +
+      '<button class="wa-btn" style="margin-top:7px" onclick="event.stopPropagation();savePlacedBets(' + race.race_number + ',this)">Save placed bets</button>' +
+      '<span class="placed-bet-status" role="status" style="margin-left:8px"></span>' +
+    '</details>';
+  }}
+  stakeHtml += _placedEntryHtml;
+
   // Bet type sub-label
   var betRec = topH.bet_recommendation || 'QIN';
   var raceLabel = 'R' + race.race_number + ' · ' + esc(race.time || '') + ' · ' + esc(race.class_type || '') + ' ' + race.distance + 'm';
@@ -2771,6 +2799,92 @@ async function pollUntilDone() {{
   return {{ok:false,error:'timed out after 10 min'}};
 }}
 
+async function savePlacedBets(raceNo, btn) {{
+  var form = document.querySelector('.placed-bet-entry[data-race-number="' + raceNo + '"]');
+  if (!form) return;
+  var selections = [];
+  form.querySelectorAll('.placed-bet-choice:checked').forEach(function(box) {{
+    var row = box.closest('label');
+    var stakeInput = row && row.querySelector('.placed-bet-stake');
+    var stake = stakeInput ? Number(stakeInput.value) : 0;
+    if (stake > 0) selections.push({{ticket_index:Number(box.dataset.ticketIndex),actual_stake:stake}});
+  }});
+  var status = form.querySelector('.placed-bet-status');
+  if (!selections.length && !form.dataset.supersedesId) {{ if (status) status.textContent = 'Select a placed line and enter its actual stake.'; return; }}
+  var race = RACES.find(function(r) {{ return r.race_number === raceNo; }});
+  if (!race || !race.bet_ticket) return;
+  if (!form.dataset.requestId) {{
+    form.dataset.requestId = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : ('placed-' + Date.now() + '-' + raceNo);
+  }}
+  var selectedNumbers = {{}};
+  selections.forEach(function(s) {{
+    var bet = race.bet_ticket.bets[s.ticket_index];
+    (bet.legs || []).forEach(function(l) {{ selectedNumbers[String(l.number)] = true; }});
+  }});
+  var runners = {{}};
+  (race.horses || []).forEach(function(h) {{
+    if (selectedNumbers[String(h.number)]) runners[String(h.number)] = {{win_odds:h.win_odds,place_odds:h.place_odds}};
+  }});
+  var payload = {{
+    race_date:RACE_DATE, race_number:raceNo, request_id:form.dataset.requestId,
+    selections:selections,
+    odds_snapshot:{{runners:runners}},
+    supersedes_id:form.dataset.supersedesId ? Number(form.dataset.supersedesId) : null
+  }};
+  btn.disabled = true;
+  if (status) status.textContent = 'Saving…';
+  try {{
+    var resp = await fetch('/api/placed-bets', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(payload)}});
+    var result = await resp.json();
+    if (!resp.ok) throw new Error(result.error || ('HTTP ' + resp.status));
+    form.dataset.supersedesId = String(result.id);
+    form.dataset.requestId = '';
+    btn.textContent = 'Save correction';
+    if (status) status.textContent = 'Recorded HK$' + Number(result.actual_total_stake).toFixed(0) + ' · saved ' + result.placed_at;
+  }} catch (e) {{
+    if (status) status.textContent = 'Could not save: ' + e.message;
+  }} finally {{ btn.disabled = false; }}
+}}
+
+async function initPlacedBetControls() {{
+  try {{
+    var statusResp = await fetch('/api/status',{{cache:'no-store'}});
+    if (!statusResp.ok) return;
+    var forms = document.querySelectorAll('.placed-bet-entry');
+    forms.forEach(function(form) {{ form.style.display = 'block'; }});
+    for (var i = 0; i < forms.length; i++) {{
+      var form = forms[i];
+      var raceNo = Number(form.dataset.raceNumber);
+      var url = '/api/placed-bets?race_date=' + encodeURIComponent(RACE_DATE) + '&race_number=' + raceNo;
+      var existingResp = await fetch(url,{{cache:'no-store'}});
+      if (!existingResp.ok) continue;
+      var existing = await existingResp.json();
+      if (!existing.id) continue;
+      form.dataset.supersedesId = String(existing.id);
+      var saved;
+      try {{ saved = JSON.parse(existing.ticket_json || '[]'); }} catch(e) {{ saved = []; }}
+      form.querySelectorAll('.placed-bet-choice').forEach(function(box) {{
+        var bet = RACES.find(function(r) {{ return r.race_number === raceNo; }}).bet_ticket.bets[Number(box.dataset.ticketIndex)];
+        var prior = saved.find(function(x) {{
+          return x.label === bet.label && JSON.stringify((x.legs||[]).slice().sort()) ===
+            JSON.stringify((bet.legs||[]).map(function(l){{return l.number;}}).slice().sort());
+        }});
+        if (prior) {{
+          box.checked = true;
+          var row = box.closest('label');
+          if (row) row.querySelector('.placed-bet-stake').value = prior.actual_stake;
+        }}
+      }});
+      var status = form.querySelector('.placed-bet-status');
+      if (status) status.textContent = 'Previously recorded HK$' + Number(existing.actual_total_stake).toFixed(0) + ' · ' + existing.placed_at;
+      var button = form.querySelector('button');
+      if (button) button.textContent = 'Save correction';
+    }}
+  }} catch(e) {{ /* static-file mode: recording is unavailable */ }}
+}}
+
 async function initRefreshButton() {{
   try {{
     var resp=await fetch('/api/status',{{cache:'no-store'}});
@@ -2809,6 +2923,7 @@ async function refreshDashboard() {{
 
 window.addEventListener('DOMContentLoaded', function() {{
   initRefreshButton();
+  initPlacedBetControls();
   var expandAllBtn = document.getElementById('expand-all-btn');
   if (expandAllBtn) {{
     expandAllBtn.addEventListener('click', toggleExpandAll);
@@ -2898,6 +3013,7 @@ window.toggleExpandAll = toggleExpandAll;
 window.hardReload = hardReload;
 window.refreshDashboard = refreshDashboard;
 window.copyWA = copyWA;
+window.savePlacedBets = savePlacedBets;
 window.showInfoPop = showInfoPop;
 window._closeInfoPop = _closeInfoPop;
 window.setStripView = setStripView;

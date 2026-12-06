@@ -110,7 +110,7 @@ core/fetcher → core/analyzer → dashboard/generator → results/
 
 ### Scoring (CombinedRaceAnalyzer)
 - **Rule engine (60%)**: 25 dynamically-weighted factors, missing-data renormalized. `odds`/`odds_movement` NOT in rule engine — market enters via dynamic blend only.
-- **ML model (40%)**: XGBoost win + place (`is_top3`) with 23 features (`ml/feature_schema.py`). IsotonicRegression recency-weighted; trained on ~50k real results. Post-blend isotonic recalibrator (`models/blend_calibrator.pkl`) refit after every auto-learn retrain (NOTE: manual `train_ml_model.py` does NOT refit it — deferred item). 4-fold disjoint split: 0-60 train / 60-70 earlystop / 70-85 cal / 85-100 holdout.
+- **ML model (40%)**: XGBoost win + place (`is_top3`) with 23 features (`ml/feature_schema.py`). IsotonicRegression recency-weighted; trained on ~50k real results. Manual and auto-learn retraining run as one locked model + blend-calibrator + pure-calibrator refresh; failures restore the previous artifact set. 4-fold disjoint split: 0-60 train / 60-70 earlystop / 70-85 cal / 85-100 holdout.
 
 **v6.11 (2026-05-24)** Tier 1 PRUNE from 3-expert review (ML stats / HK domain / forward-validation pragmatist) dropped 3 features:
 - `draw_advantage` — r=−0.0095 with `is_winner` on 50k rows (literal zero). `field_rel_draw` carries the draw signal.
@@ -216,6 +216,11 @@ rerun current forward validation before making profitability claims.
 - Keep model/objective/gate changes shadow-only until forward evidence supports
   them across multiple meetings. Do not retune on a repeatedly inspected
   holdout.
+- `config.STRATEGY_VERSION` identifies the frozen ticket policy. Bump it whenever
+  production gates or ticket construction change. After refreshing replay data
+  with `python3 -m scripts.validate_hk --replay`, use
+  `python3 -m scripts.validate_hk --report --replay-from YYYY/MM/DD --replay-version <version>`
+  for a read-only, date- and version-scoped report.
 - `race_bet_ticket` records generated recommendations, not confirmed purchases.
   Exposure summaries are therefore recommended exposure unless actual stakes
   are separately captured.

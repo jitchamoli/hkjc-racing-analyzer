@@ -815,60 +815,24 @@ async def auto_learn(race_date: str = None):
         logger.warning(f"No results scraped for {race_date} — DB not updated")
 
     # 2. Retrain ML model
-    # Timeout 600s — full retrain on 50K+ rows takes ~5min, was failing at 300s
+    # Keep this process alive until the training transaction can commit or roll back.
     logger.info("Auto-retraining ML model...")
-    retrain_ok = False
     try:
         result = subprocess.run(
             [sys.executable, str(Path(__file__).parent.parent / 'train_ml_model.py')],
-            capture_output=True, text=True, timeout=600
+            capture_output=True, text=True
         )
         if result.returncode == 0:
-            retrain_ok = True
             # Extract accuracy from output
             for line in result.stdout.split('\n'):
                 if 'Win accuracy' in line:
                     logger.info(f"ML retrain: {line.strip()}")
         else:
             logger.warning(f"ML retrain failed: {result.stderr[:200]}")
-    except subprocess.TimeoutExpired:
-        logger.warning("ML retrain timed out (600s) — run 'python3 train_ml_model.py' manually")
-
-    # 3. Re-fit the post-blend calibrator on the just-retrained model.
-    # Without this step the calibrator stays frozen against the previous
-    # model's probability distribution — its isotonic mapping no longer
-    # corresponds to current pipeline outputs, leaving residual under-
-    # confidence visible in the next backtest.
-    # Skip when retrain failed/timed out — the model on disk is still
-    # the OLD model, so re-fitting would produce the same calibrator-vs-
-    # model mismatch this whole step exists to prevent.
-    # BOTH calibrators must be refit, for the same reason. pure_prob is a direct
-    # function of rule_score and raw_win_probability, both of which move on every
-    # retrain, and it drives all six EDGE gates + the exotic overlay. Refitting
-    # only the blend calibrator (as this did until 2026-08-04) left pure_prob
-    # frozen against a model that no longer exists, with no observable signal:
-    # a stale isotonic still loads and still passes its sha256.
-    if not retrain_ok:
-        logger.warning("Skipping calibration — retrain did not succeed; "
-                       "calibrators on disk left untouched (match existing model)")
-    else:
-        for _mod, _label in (('scripts.calibrate_blend', 'Blend'),
-                             ('scripts.calibrate_pure', 'Pure')):
-            logger.info(f"Re-fitting {_label.lower()} calibrator...")
-            try:
-                result = subprocess.run(
-                    [sys.executable, '-m', _mod],
-                    capture_output=True, text=True, timeout=300,
-                    cwd=str(Path(__file__).parent.parent),
-                )
-                if result.returncode == 0:
-                    for line in result.stdout.strip().split('\n')[-3:]:
-                        logger.info(f"{_label} calibration: {line}")
-                else:
-                    logger.warning(f"{_label} calibration failed: {result.stderr[:200]}")
-            except subprocess.TimeoutExpired:
-                logger.warning(f"{_label} calibration timed out — run "
-                               f"'python3 -m {_mod}' manually")
+    except Exception as exc:
+        logger.warning(f"ML retrain could not start or complete: {exc}")
+    # train_ml_model.py refreshes and validates both calibrators before it
+    # returns success. Do not fit them a second time here.
 
     # 4. Recalibrate gear scores from new race_results.
     # Skip when no new rows since the last calibration — the gear-scores

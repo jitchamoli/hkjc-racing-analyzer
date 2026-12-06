@@ -86,6 +86,7 @@ def test_bet_ticket_persists_recommender_and_main_extras():
     assert ticket['unit_stake'] == 10.0
     assert ticket['allocated_amount'] == 280.0
     assert ticket['model_version'] == 'm1'
+    assert ticket['strategy_version'] == 'baseline-2026-12-06'
 
 
 def test_bet_ticket_empty_when_skip_or_zero_stake():

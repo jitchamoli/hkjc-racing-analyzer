@@ -150,8 +150,16 @@ def main():
                     help='use only the last N calib-fold horses (faster iteration)')
     args = ap.parse_args()
 
-    probs, labels = collect_pairs(args.last)
-    fit_and_save(probs, labels)
+    def _fit():
+        probs, labels = collect_pairs(args.last)
+        fit_and_save(probs, labels)
+
+    if os.environ.get('HKJC_PRODUCTION_ARTIFACT_LOCK_HELD') == '1':
+        _fit()
+    else:
+        from ml.artifact_lock import production_artifact_lock
+        with production_artifact_lock():
+            _fit()
     return 0
 
 

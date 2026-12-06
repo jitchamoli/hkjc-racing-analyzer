@@ -155,4 +155,6 @@ class TestIntegrity:
 
         monkeypatch.setattr('pathlib.Path.exists', fake_exists)
         ec.reset_pure_calibrator_cache()
-        assert ec._load_pure_calibrator() is None
+        from ml.integrity import IntegrityError
+        with pytest.raises(IntegrityError, match='checksum sidecar missing'):
+            ec._load_pure_calibrator()

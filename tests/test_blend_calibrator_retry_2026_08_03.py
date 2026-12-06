@@ -22,6 +22,7 @@ import pytest
 
 import core.scorer as scorer
 import ml.integrity as integrity
+from ml.integrity import IntegrityError
 
 
 @pytest.fixture(autouse=True)
@@ -51,8 +52,10 @@ class TestBlendCalibratorRetry:
         reads = {"n": 0}
         _count_calibrator_reads(monkeypatch, reads, fail=True)
 
-        assert scorer._load_blend_calibrator() is None
-        assert scorer._load_blend_calibrator() is None
+        with pytest.raises(IntegrityError):
+            scorer._load_blend_calibrator()
+        with pytest.raises(IntegrityError):
+            scorer._load_blend_calibrator()
 
         assert reads["n"] == 2, (
             f"failed load was cached — artifact read {reads['n']} time(s), so a "
@@ -63,7 +66,8 @@ class TestBlendCalibratorRetry:
         """Once the artifact reads cleanly again, calibration must resume."""
         reads = {"n": 0}
         _count_calibrator_reads(monkeypatch, reads, fail=True)
-        assert scorer._load_blend_calibrator() is None
+        with pytest.raises(IntegrityError):
+            scorer._load_blend_calibrator()
 
         monkeypatch.undo()
         assert scorer._load_blend_calibrator() is not None, (

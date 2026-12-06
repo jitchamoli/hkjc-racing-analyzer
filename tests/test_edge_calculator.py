@@ -1,10 +1,24 @@
 """Edge math + 6-gate logic tests."""
 import math
 import pytest
+from ml.integrity import IntegrityError
 from betting.edge_calculator import (
     compute_pure_probs, compute_market_probs, compute_edge_fields,
     apply_edge_gates, EdgeGates,
 )
+
+
+def test_pure_calibrator_runtime_error_fails_closed():
+    class BrokenCalibrator:
+        def predict(self, values):
+            raise ValueError("incompatible sklearn state")
+
+    horses = [
+        {'rule_score': 70, 'ml_prob': 0.30, 'win_odds': 3.0},
+        {'rule_score': 50, 'ml_prob': 0.15, 'win_odds': 6.0},
+    ]
+    with pytest.raises(IntegrityError, match="pure calibrator prediction failed"):
+        compute_pure_probs(horses, calibrator=BrokenCalibrator())
 
 
 def test_pure_probs_softmax_sums_to_one():

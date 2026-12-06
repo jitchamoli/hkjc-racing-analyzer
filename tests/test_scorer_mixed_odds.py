@@ -10,6 +10,8 @@ import math
 
 import pytest
 
+from ml.integrity import IntegrityError
+
 from core.scorer import calibrate_probabilities, apply_calibrated_probs
 
 
@@ -37,6 +39,15 @@ class FakeAnalysis:
 # ---------------------------------------------------------------------------
 
 class TestMixedOddsBlend:
+    def test_blend_calibrator_runtime_error_fails_closed(self):
+        class BrokenCalibrator:
+            def predict(self, values):
+                raise ValueError("incompatible sklearn state")
+
+        analyses = [FakeAnalysis(0.7, 2.0), FakeAnalysis(0.3, 5.0)]
+        with pytest.raises(IntegrityError, match="blend calibrator prediction failed"):
+            calibrate_probabilities(analyses, field_size=2, calibrator=BrokenCalibrator())
+
     def test_output_sums_to_one_all_odds_present(self):
         """Sanity check: all horses with odds → output normalizes to 1.0."""
         analyses = [

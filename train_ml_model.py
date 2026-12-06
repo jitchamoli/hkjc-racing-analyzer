@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
@@ -30,6 +31,116 @@ logger = logging.getLogger(__name__)
 TRAINING_DATA_DIR = Path(__file__).parent / 'training_data'
 TRAINING_DATA_DIR.mkdir(exist_ok=True)
 TRAINING_DATA_FILE = TRAINING_DATA_DIR / 'historical_races.json'
+from ml.artifact_lock import PRODUCTION_ARTIFACTS, persist_artifact_snapshot
+
+
+def snapshot_production_artifacts(model_dir: Path) -> Dict[str, bytes | None]:
+    """Keep an in-memory rollback copy of the active model/calibrator set."""
+    return {
+        name: (model_dir / name).read_bytes() if (model_dir / name).exists() else None
+        for name in PRODUCTION_ARTIFACTS
+    }
+
+
+def restore_production_artifacts(model_dir: Path,
+                                 snapshot: Dict[str, bytes | None]) -> None:
+    for name, content in snapshot.items():
+        path = model_dir / name
+        if content is None:
+            path.unlink(missing_ok=True)
+        else:
+            temp_path = path.with_suffix(path.suffix + '.restore-tmp')
+            temp_path.write_bytes(content)
+            temp_path.replace(path)
+
+
+def refresh_production_artifacts(model_dir: Path, snapshot: Dict[str, bytes | None],
+                                 refresh, validate=None) -> None:
+    """Refresh both calibrators or restore the complete previous artifact set."""
+    try:
+        refresh('scripts.calibrate_blend')
+        refresh('scripts.calibrate_pure')
+        if validate is None:
+            from ml.integrity import check_dashboard_ml_integrity
+            check_dashboard_ml_integrity()
+        else:
+            validate()
+    except BaseException:
+        restore_production_artifacts(model_dir, snapshot)
+        raise
+
+
+def _refresh_calibrator(module: str) -> None:
+    env = os.environ.copy()
+    env['HKJC_PRODUCTION_ARTIFACT_LOCK_HELD'] = '1'
+    result = subprocess.run(
+        [sys.executable, '-m', module],
+        capture_output=True, text=True, timeout=300,
+        cwd=str(Path(__file__).parent),
+        env=env,
+    )
+    if result.returncode:
+        raise RuntimeError(f"{module} failed: {result.stderr[:500]}")
+    for line in result.stdout.strip().splitlines()[-3:]:
+        logger.info("Calibration: %s", line)
+
+
+def train_and_publish_model(model, features, labels, sample_weight,
+                            place_labels, groups):
+    """Train, recalibrate, validate, and publish the production artifact set."""
+    from ml.artifact_lock import production_artifact_lock
+
+    with production_artifact_lock():
+        model.MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        artifact_snapshot = snapshot_production_artifacts(model.MODEL_DIR)
+        persist_artifact_snapshot(model.MODEL_DIR)
+        backup_path = model.MODEL_FILE.with_suffix('.pkl.bak')
+        sha_backup = model._checksum_path().with_suffix('.sha256.bak')
+        if model.MODEL_FILE.exists():
+            model.MODEL_FILE.rename(backup_path)
+            if model._checksum_path().exists():
+                model._checksum_path().rename(sha_backup)
+            logger.info("Backed up old model")
+
+        try:
+            result = model.train(features, labels, sample_weight=sample_weight,
+                                 place_labels=place_labels, groups=groups)
+        except BaseException:
+            restore_production_artifacts(model.MODEL_DIR, artifact_snapshot)
+            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+                                   backup_path, sha_backup)
+            _clear_transaction_snapshot(model.MODEL_DIR)
+            raise
+
+        if not model.MODEL_FILE.exists():
+            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+                                   backup_path, sha_backup)
+            _clear_transaction_snapshot(model.MODEL_DIR)
+            raise RuntimeError("Training did not produce a model artifact")
+
+        try:
+            refresh_production_artifacts(model.MODEL_DIR, artifact_snapshot,
+                                         _refresh_calibrator)
+        except BaseException:
+            logger.exception("Model/calibrator refresh failed; previous artifacts restored")
+            restore_production_artifacts(model.MODEL_DIR, artifact_snapshot)
+            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+                                   backup_path, sha_backup)
+            _clear_transaction_snapshot(model.MODEL_DIR)
+            raise
+
+        _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+                               backup_path, sha_backup)
+        _clear_transaction_snapshot(model.MODEL_DIR)
+        return result
+
+
+def _clear_transaction_snapshot(model_dir: Path) -> None:
+    transaction_dir = model_dir / '.production-artifact-transaction'
+    if transaction_dir.exists():
+        for path in transaction_dir.iterdir():
+            path.unlink()
+        transaction_dir.rmdir()
 
 
 def find_race_dates(n_meetings: int = 15) -> List[str]:
@@ -306,42 +417,13 @@ def main():
         return
 
     model = HKJCRacingMLModel()
-
-    # Backup old model before training (restore if training fails)
-    backup_path = model.MODEL_FILE.with_suffix('.pkl.bak')
-    sha_backup = model._checksum_path().with_suffix('.sha256.bak')
-    if model.MODEL_FILE.exists():
-        model.MODEL_FILE.rename(backup_path)
-        if model._checksum_path().exists():
-            model._checksum_path().rename(sha_backup)
-        logger.info("Backed up old model")
-
     try:
-        result = model.train(X_combined, y_combined, sample_weight=sample_weights,
-                             place_labels=place_labels, groups=groups)
+        result = train_and_publish_model(
+            model, X_combined, y_combined, sample_weights, place_labels, groups,
+        )
     except Exception as e:
-        logger.error(f"Training failed: {e}")
-        # A post-save audit (np.corrcoef, constant-feature check, log_experiment
-        # I/O) can raise AFTER _save_model() already wrote a valid new model.
-        # Use the same freshness-checked finalizer as the success path: keep a
-        # freshly-saved model and restore the backup ONLY when nothing was
-        # written — never clobber a good new model with the old backup.
-        if _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
-                                  backup_path, sha_backup):
-            logger.warning("New model was saved before the failure — kept it.")
-        else:
-            logger.info("No new model written — restored from backup")
-        raise
-
-    # Training returned without raising — but only drop the backup if a new
-    # model was actually written. _save_model() refuses silently below
-    # MIN_SAVE_SAMPLES; without this guard the backup (and the only copy of the
-    # production model) would be deleted. See _finalize_model_backup.
-    if not _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
-                                  backup_path, sha_backup):
-        logger.error("Training produced no saved model (sample guard); "
-                     "previous model restored from backup. Aborting.")
-        raise SystemExit(2)
+        logger.error(f"Model/calibrator training transaction failed: {e}")
+        raise SystemExit(2) from e
     logger.info(f"Model trained: accuracy={result['accuracy']:.2%}, "
                 f"precision={result.get('precision', 0):.2%}, "
                 f"recall={result.get('recall', 0):.2%}")

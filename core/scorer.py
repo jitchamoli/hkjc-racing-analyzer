@@ -223,7 +223,7 @@ def reset_blend_calibrator_cache() -> None:
 
 
 def _load_blend_calibrator():
-    """Lazy-load models/blend_calibrator.pkl. Returns None if absent.
+    """Lazy-load the verified production calibrator; fail if it is unavailable.
 
     The blend calibrator is an IsotonicRegression fitted on
     (production calibrated_prob → actual_won) over the held-out 20% of
@@ -233,26 +233,29 @@ def _load_blend_calibrator():
     global _BLEND_CALIBRATOR, _BLEND_CALIBRATOR_LOADED
     if _BLEND_CALIBRATOR_LOADED:
         return _BLEND_CALIBRATOR
-    # NOTE: _BLEND_CALIBRATOR_LOADED is set only on a SUCCESSFUL resolution
-    # (loaded, or the file legitimately absent). Setting it up-front — as this
-    # did until 2026-08-03 — meant one bad read, missing sidecar or checksum
-    # mismatch cached None for the life of the process, so every later race ran
-    # uncalibrated and a repaired artifact was never re-read. Failures now
-    # retry on the next call; the happy path still reads the file once.
+    # Mark the cache loaded only after a verified calibrator is available.
+    # Failed reads raise and retry on a later call; they never become an
+    # uncalibrated cached result.
     from pathlib import Path
     repo_root = Path(__file__).resolve().parent.parent
     pkl = repo_root / 'models' / 'blend_calibrator.pkl'
-    if not pkl.exists():
-        _BLEND_CALIBRATOR_LOADED = True
-        return None
-    try:
-        from ml.integrity import _read_verified_pickle
-        payload = _read_verified_pickle(pkl, "blend calibrator")
-        _BLEND_CALIBRATOR = payload.get('calibrator')
-        _BLEND_CALIBRATOR_LOADED = True
-    except Exception as e:
-        logger.error(f"blend_calibrator load failed — pipeline running uncalibrated: {e}")
-        _BLEND_CALIBRATOR = None
+    from ml.artifact_lock import production_artifact_lock
+    from ml.integrity import IntegrityError, _read_verified_pickle
+    with production_artifact_lock():
+        if _BLEND_CALIBRATOR_LOADED:
+            return _BLEND_CALIBRATOR
+        try:
+            payload = _read_verified_pickle(pkl, "blend calibrator")
+            calibrator = payload.get('calibrator')
+            if calibrator is None or not hasattr(calibrator, 'predict'):
+                raise IntegrityError("blend calibrator payload has no usable 'calibrator'")
+            _BLEND_CALIBRATOR = calibrator
+            _BLEND_CALIBRATOR_LOADED = True
+        except Exception as e:
+            logger.error("blend_calibrator load failed; refusing uncalibrated output: %s", e)
+            if isinstance(e, IntegrityError):
+                raise
+            raise IntegrityError(f"blend calibrator could not be loaded: {e}") from e
     return _BLEND_CALIBRATOR
 
 
@@ -383,14 +386,10 @@ def calibrate_probabilities(analyses, field_size: int = 12,
             # isotonic's own ordering always dominates.
             blended = list(calibrated + _BLEND_CAL_TIEBREAK_EPS * tie_term)
         except Exception as e:
-            # Fall through to raw blended values on any sklearn error, but
-            # surface the failure — silent skip means every prediction is
-            # uncalibrated with no observable signal (e.g. after a sklearn
-            # version drift that invalidates the pickled isotonic).
-            logger.warning(
-                "blend_calibrator.predict failed — predictions uncalibrated "
-                "this run: %s", e,
-            )
+            from ml.integrity import IntegrityError
+            raise IntegrityError(
+                f"blend calibrator prediction failed: {e}"
+            ) from e
 
     iso_total = sum(blended) or 1.0
     return [p / iso_total for p in blended]

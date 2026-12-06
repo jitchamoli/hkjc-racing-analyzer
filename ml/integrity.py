@@ -330,13 +330,9 @@ def check_blend_calibrator_artifact(blend_path: Optional[Path] = None) -> Dict[s
 def check_pure_calibrator_artifact(pure_path: Optional[Path] = None) -> Dict[str, Any]:
     """Validate the pure-prob calibrator used by betting.edge_calculator.
 
-    Mirrors check_blend_calibrator_artifact. Exists because
-    `_load_pure_calibrator` fails OPEN — a missing sidecar or checksum mismatch
-    logs one error and returns None, and the pipeline then scores every race
-    with an UNCALIBRATED pure_prob. That is worth ~-10pp on every edge_pp, so
-    the EDGE tier silently stops firing and conviction tiers drift down while
-    the dashboard looks entirely normal. The blend calibrator has the same
-    fail-open loader but was already backstopped here; this one was not.
+    Mirrors check_blend_calibrator_artifact. Runtime loaders also fail closed;
+    this preflight provides earlier, user-facing diagnosis before prediction
+    generation starts.
     """
     import config
 
