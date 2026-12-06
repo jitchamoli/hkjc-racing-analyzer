@@ -99,7 +99,9 @@ class HKJCRacingMLModel:
         self._fold_metadata = None
 
         if ML_AVAILABLE:
-            self._load_model()
+            from ml.artifact_lock import production_artifact_lock
+            with production_artifact_lock():
+                self._load_model()
 
     def _load_model(self):
         if self.MODEL_FILE.exists():

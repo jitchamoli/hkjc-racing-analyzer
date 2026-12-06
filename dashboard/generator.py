@@ -10,6 +10,9 @@ import sys
 import os
 import json
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import config
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -807,7 +810,7 @@ def finalize_tickets_and_stakes(all_races: list, race_date: str, analyzer) -> No
 
     model_ver = (analyzer.ml_analyzer.ml_model.model_version
                   if hasattr(analyzer, 'ml_analyzer') else '')
-    ticket_ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    ticket_ts = datetime.now(ZoneInfo('Asia/Hong_Kong')).isoformat(timespec='seconds')
     for r in all_races:
         # Freeze ticket once the race has run — including the post-off window
         # where no result has landed yet (see _race_off).
@@ -1086,6 +1089,7 @@ def build_bet_ticket(race: dict, *, race_date: str, model_version: str,
 
     return {
         'version': 1,
+        'strategy_version': config.STRATEGY_VERSION,
         'race_date': race_date,
         'race_number': race.get('race_number'),
         'generated_at': generated_at,
@@ -1499,30 +1503,32 @@ async def main():
 
     logger.info(f"Generating predictions for {race_date}")
 
-    try:
-        ml_integrity = preflight_dashboard_ml()
-    except Exception as e:
-        logger.error(
-            "Dashboard ML integrity preflight failed; refusing to generate "
-            f"predictions: {type(e).__name__}: {e}"
+    from ml.artifact_lock import production_artifact_lock
+    with production_artifact_lock():
+        try:
+            ml_integrity = preflight_dashboard_ml()
+        except Exception as e:
+            logger.error(
+                "Dashboard ML integrity preflight failed; refusing to generate "
+                f"predictions: {type(e).__name__}: {e}"
+            )
+            raise SystemExit(2) from e
+        logger.info(
+            "Dashboard ML integrity passed: "
+            f"model={ml_integrity.get('model_version')} "
+            f"groups={ml_integrity.get('model_fold_groups')} "
+            f"blend={ml_integrity.get('blend_version')}"
         )
-        raise SystemExit(2) from e
-    logger.info(
-        "Dashboard ML integrity passed: "
-        f"model={ml_integrity.get('model_version')} "
-        f"groups={ml_integrity.get('model_fold_groups')} "
-        f"blend={ml_integrity.get('blend_version')}"
-    )
 
-    fetcher = HKJCDataFetcher()
-    analyzer = CombinedRaceAnalyzer(fail_closed_ml=True)
-    # Lazy-started Playwright browser sits on fetcher._pw_fetcher. Without an
-    # explicit close() at the end the chromium subprocess lingers and stacks
-    # across shadow runs that immediately follow (audit fix 2026-05-17).
-    try:
-        await _run_generation(fetcher, analyzer, race_date)
-    finally:
-        await fetcher.close()
+        fetcher = HKJCDataFetcher()
+        analyzer = CombinedRaceAnalyzer(fail_closed_ml=True)
+        # Lazy-started Playwright browser sits on fetcher._pw_fetcher. Without an
+        # explicit close() at the end the chromium subprocess lingers and stacks
+        # across shadow runs that immediately follow (audit fix 2026-05-17).
+        try:
+            await _run_generation(fetcher, analyzer, race_date)
+        finally:
+            await fetcher.close()
 
 
 async def _run_generation(fetcher, analyzer, race_date: str):

@@ -6,6 +6,7 @@ Combined rule-based + ML prediction with real market data.
 """
 
 import asyncio
+import os
 import re
 import sys
 import numpy as np
@@ -503,7 +504,16 @@ class CombinedRaceAnalyzer:
     def __init__(self, fail_closed_ml: bool = False):
         self.fail_closed_ml = fail_closed_ml
         self.strategy = BettingStrategy()
-        self.ml_analyzer = _MLAnalyzer()
+        from ml.artifact_lock import production_artifact_lock
+        with production_artifact_lock():
+            self.ml_analyzer = _MLAnalyzer()
+            if os.environ.get('HKJC_PRODUCTION_ARTIFACT_LOCK_HELD') != '1':
+                import core.scorer as scorer
+                import betting.edge_calculator as edge_calculator
+                scorer.reset_blend_calibrator_cache()
+                edge_calculator.reset_pure_calibrator_cache()
+                scorer._load_blend_calibrator()
+                edge_calculator._load_pure_calibrator()
         self.draw_analyzer = DrawBiasAnalyzer()
         self.pace_analyzer = PaceAnalyzer()
         self.sectional_analyzer = SectionalAnalyzer()

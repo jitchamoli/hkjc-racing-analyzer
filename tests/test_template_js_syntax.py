@@ -83,3 +83,22 @@ def test_no_raw_newlines_inside_js_string_literals():
         elif in_string and c == quote and js[i - 1] != '\\':
             in_string = False
             quote = None
+
+
+def test_placed_bet_entry_lists_selectable_frozen_ticket_lines():
+    race = _make_minimal_race(1, tier='HIGH')
+    race['bet_ticket'] = {
+        'odds_snapshot_at': '2026-04-27T12:55:00+08:00',
+        'bets': [{
+            'label': 'QPL BOX-3', 'pool': 'QIN PLACE', 'combos': 3,
+            'legs': [{'number': 1}, {'number': 2}, {'number': 3}],
+            'amount': 30, 'paper': False,
+        }],
+    }
+    html = generate_html(json.dumps([race]), '2026-04-27 13:00:00', '2026/04/27')
+
+    assert 'Record actual bets' in html
+    assert 'data-ticket-index="' in html
+    assert 'savePlacedBets(' in html
+    assert 'Save placed bets' in html
+    assert '&& !form.dataset.supersedesId' in html

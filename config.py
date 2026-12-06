@@ -52,6 +52,10 @@ MIN_EXPECTED_RETURN = 0.05
 # betting/optimizer.compute_suggested_stake.
 BANKROLL = 10000
 
+# Bump when production recommendation gates or ticket construction change.
+# Used to keep forward replay samples from mixing strategy generations.
+STRATEGY_VERSION = 'baseline-2026-12-06'
+
 # Card-level exposure cap: per-race stakes are computed independently, so a
 # busy card can sum to 15-20% of bankroll at risk at once (and the box bets
 # within a race are correlated — they win/lose together). Cap the day's TOTAL

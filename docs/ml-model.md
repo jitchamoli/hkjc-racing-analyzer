@@ -36,6 +36,13 @@ python3 train_ml_model.py
 python3 -m scripts.validate_hk --report --replay
 ```
 
+`train_ml_model.py` refreshes the model and both signed calibrators as one
+locked operation. If training, calibration, or artifact validation fails, it
+restores the prior model/calibrator set and exits nonzero. Dashboard generation
+and analyzer construction share the artifact lock, so runtime readers cannot
+load a partially refreshed set. If training is interrupted, the next artifact
+reader restores the persisted pre-training snapshot before loading.
+
 The exact cutoff, grouped-fold implementation, artifact metadata and calibration
 lifecycle can change. Inspect `ml/folds.py`, `ml/training.py`, `ml/model.py`,
 `ml/integrity.py`, and the relevant training script rather than relying on old

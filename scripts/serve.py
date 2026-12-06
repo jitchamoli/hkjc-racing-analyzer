@@ -18,15 +18,19 @@ Usage:
 
 import argparse
 import http.server
+import ipaddress
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'results'
@@ -82,6 +86,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _is_loopback_client(self):
+        try:
+            return ipaddress.ip_address(self.client_address[0]).is_loopback
+        except ValueError:
+            return False
+
     def do_GET(self):
         if self.path == '/' or self.path == '/dashboard':
             self.path = '/racing_dashboard.html'
@@ -95,6 +105,44 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == '/api/refresh/log':
             self._send_json({'log': State.last_refresh_log[-4000:]})
+            return
+        parsed = urlsplit(self.path)
+        if parsed.path == '/api/placed-bets':
+            if not self._is_loopback_client():
+                self._send_json({'error': 'placed-bet records are available only to local clients'}, status=403)
+                return
+            query = parse_qs(parsed.query)
+            conn = None
+            try:
+                race_date = query.get('race_date', [''])[0]
+                race_number_raw = query.get('race_number', [''])[0]
+                if not re.fullmatch(r'\d{4}/\d{2}/\d{2}', race_date):
+                    raise ValueError("race_date must use YYYY/MM/DD")
+                if not re.fullmatch(r'\d{1,2}', race_number_raw):
+                    raise ValueError("race_number must be an integer")
+                race_number = int(race_number_raw)
+                conn = sqlite3.connect(str(ROOT / 'tracking_data' / 'horse_history.db'))
+                conn.row_factory = sqlite3.Row
+                from betting.placed_bets import init_schema
+                init_schema(conn)
+                row = conn.execute("""
+                    SELECT p.id, p.placed_at, p.ticket_json, p.actual_total_stake,
+                           p.odds_snapshot_at
+                    FROM placed_bet_log p
+                    WHERE p.race_date=? AND p.race_number=?
+                      AND NOT EXISTS (
+                        SELECT 1 FROM placed_bet_log n WHERE n.supersedes_id=p.id
+                      )
+                    ORDER BY p.id DESC LIMIT 1
+                """, (race_date, race_number)).fetchone()
+                self._send_json(dict(row) if row else {'record': None})
+            except (ValueError, sqlite3.Error) as exc:
+                if conn:
+                    conn.close()
+                self._send_json({'error': str(exc)}, status=400)
+            else:
+                if conn:
+                    conn.close()
             return
         # Disable caching for the dashboard so refreshes appear instantly
         if self.path.endswith('.html') or self.path.endswith('.json'):
@@ -114,6 +162,93 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path == '/api/placed-bets':
+            conn = None
+            try:
+                if not self._is_loopback_client():
+                    self._send_json({'error': 'placed-bet records are available only to local clients'}, status=403)
+                    return
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 65536:
+                    raise ValueError("request body must be between 1 and 65536 bytes")
+                if 'application/json' not in self.headers.get('Content-Type', ''):
+                    raise ValueError("Content-Type must be application/json")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("request body must be a JSON object")
+                race_date = payload.get('race_date', '')
+                race_number = payload.get('race_number')
+                if not re.fullmatch(r'\d{4}/\d{2}/\d{2}', race_date):
+                    raise ValueError("race_date must use YYYY/MM/DD")
+                date_digits = race_date.replace('/', '')
+                race_path = RESULTS / f'race_data_{date_digits}.json'
+                races = json.loads(race_path.read_text())
+                race = next((r for r in races
+                             if r.get('race_number') == race_number), None)
+                if not race or not race.get('bet_ticket'):
+                    raise ValueError("no frozen ticket found in dashboard data")
+                ticket = race['bet_ticket']
+                bet_indices = [s.get('ticket_index') for s in payload.get('selections', [])
+                               if isinstance(s, dict)]
+                chosen = [ticket['bets'][i] for i in bet_indices
+                          if isinstance(i, int) and 0 <= i < len(ticket.get('bets', []))]
+                leg_numbers = {int(leg['number']) for bet in chosen
+                               for leg in bet.get('legs', []) if leg.get('number') is not None}
+                odds_by_number = {
+                    str(h['number']): {
+                        'win_odds': h.get('win_odds'),
+                        'place_odds': h.get('place_odds'),
+                    }
+                    for h in race.get('horses', [])
+                    if h.get('number') in leg_numbers
+                }
+                conn = sqlite3.connect(str(ROOT / 'tracking_data' / 'horse_history.db'))
+                conn.row_factory = sqlite3.Row
+                from betting.placed_bets import (
+                    init_schema, normalize_legacy_hkt_timestamp,
+                    record_selected_frozen_bets,
+                )
+                init_schema(conn)
+                db_ticket_row = conn.execute(
+                    'SELECT ticket_json FROM race_bet_ticket WHERE race_date=? AND race_number=?',
+                    (race_date, race_number),
+                ).fetchone()
+                if not db_ticket_row:
+                    raise ValueError("no frozen ticket exists in the database")
+                db_ticket = json.loads(db_ticket_row['ticket_json'])
+                if db_ticket.get('bets') != ticket.get('bets'):
+                    raise ValueError("dashboard ticket is stale; refresh before recording")
+                request_id = payload.get('request_id')
+                prior_request = conn.execute(
+                    'SELECT id, placed_at, actual_total_stake FROM placed_bet_log WHERE request_id=?',
+                    (request_id,),
+                ).fetchone()
+                record_id = record_selected_frozen_bets(
+                    conn, race_date=race_date, race_number=race_number,
+                    request_id=request_id,
+                    placed_at=(prior_request['placed_at'] if prior_request else
+                               datetime.now(ZoneInfo('Asia/Hong_Kong')).isoformat(timespec='seconds')),
+                    odds_snapshot_at=normalize_legacy_hkt_timestamp(
+                        ticket.get('odds_snapshot_at') or ticket.get('generated_at')),
+                    odds_snapshot={'runners': odds_by_number},
+                    selections=payload.get('selections'),
+                    supersedes_id=payload.get('supersedes_id'),
+                )
+                record = conn.execute(
+                    'SELECT actual_total_stake, placed_at FROM placed_bet_log WHERE id=?',
+                    (record_id,),
+                ).fetchone()
+                conn.close()
+                conn = None
+                self._send_json({'id': record_id,
+                                 'actual_total_stake': record['actual_total_stake'],
+                                 'placed_at': record['placed_at']})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError,
+                    sqlite3.Error, OSError, UnicodeDecodeError) as exc:
+                if conn:
+                    conn.close()
+                self._send_json({'error': str(exc)}, status=400)
+            return
         if self.path == '/api/refresh':
             race_date = (self.headers.get('X-Race-Date')
                          or datetime.now().strftime('%Y/%m/%d'))

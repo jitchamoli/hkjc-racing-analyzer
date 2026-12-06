@@ -152,8 +152,16 @@ def main():
                     help='Only use the last N races for fitting (default: full 20% holdout)')
     args = ap.parse_args()
 
-    probs, labels = collect_calibration_pairs(last_n=args.last)
-    fit_and_save(probs, labels)
+    def _fit():
+        probs, labels = collect_calibration_pairs(last_n=args.last)
+        fit_and_save(probs, labels)
+
+    if os.environ.get('HKJC_PRODUCTION_ARTIFACT_LOCK_HELD') == '1':
+        _fit()
+    else:
+        from ml.artifact_lock import production_artifact_lock
+        with production_artifact_lock():
+            _fit()
 
 
 if __name__ == '__main__':

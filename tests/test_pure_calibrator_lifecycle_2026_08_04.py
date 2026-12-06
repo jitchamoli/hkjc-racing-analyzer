@@ -1,24 +1,8 @@
-r"""`pure_calibrator.pkl` must be refit on retrain and verified at preflight.
+"""Regression tests for the pure-calibrator training and integrity lifecycle.
 
-It was added 2026-08-03 and wired into neither lifecycle hook, which left the
-EDGE tier able to fail silently in two different ways:
-
-1. **Never refit.** `dashboard/results_fetcher` re-runs `scripts.calibrate_blend`
-   after every auto-learn retrain, with a comment explaining exactly why:
-   a calibrator frozen against the previous model's probability distribution no
-   longer corresponds to current pipeline output. `pure_prob` is a direct
-   function of `rule_score` and `raw_win_probability` — both move on every
-   retrain — yet `scripts.calibrate_pure` was never invoked.
-
-2. **Not preflighted, and fails open.** `check_dashboard_ml_integrity` validates
-   the model and the blend calibrator. A missing sidecar or checksum mismatch on
-   the pure calibrator logs one `logger.error` and returns None, and the
-   pipeline proceeds UNCALIBRATED — worth ~-10pp on every `edge_pp`, so EDGE
-   stops firing all day and conviction tiers drift down, with the dashboard
-   looking entirely normal.
-
-The blend calibrator has the same fail-open loader but is backstopped by
-`check_blend_calibrator_artifact`. The pure one had no backstop at all.
+The calibrator is refreshed with the production model, validated during
+preflight, and now fails closed at runtime if it cannot be loaded or applied.
+These tests guard those contracts and the cache-retry behavior.
 """
 import hashlib
 import pickle
@@ -29,17 +13,22 @@ from ml.integrity import IntegrityError, check_pure_calibrator_artifact
 
 
 class TestAutoLearnRefitsIt:
-    def test_results_fetcher_reruns_calibrate_pure(self):
-        """Whatever reruns calibrate_blend must also rerun calibrate_pure."""
+    def test_manual_training_refreshes_both_calibrators(self):
+        """The training command owns the complete model/calibrator lifecycle."""
+        import inspect
+        import train_ml_model
+
+        src = inspect.getsource(train_ml_model)
+        assert 'scripts.calibrate_blend' in src
+        assert 'scripts.calibrate_pure' in src
+
+    def test_auto_learn_does_not_refit_calibrators_twice(self):
         import inspect
         from dashboard import results_fetcher
 
         src = inspect.getsource(results_fetcher)
-        assert 'scripts.calibrate_blend' in src, 'precondition: blend refit exists'
-        assert 'scripts.calibrate_pure' in src, (
-            "auto-learn refits the blend calibrator but not the pure one — "
-            "pure_prob is stranded against the previous model after every retrain"
-        )
+        assert 'scripts.calibrate_blend' not in src
+        assert 'scripts.calibrate_pure' not in src
 
 
 class TestPreflightCoversIt:
@@ -100,9 +89,8 @@ class TestLoaderRefusesTampering:
             'deadbeef' * 8 + '\n')
 
         ec.reset_pure_calibrator_cache()
-        assert ec._load_pure_calibrator() is None, (
-            'a checksum mismatch must refuse to load, not return the payload'
-        )
+        with pytest.raises(IntegrityError, match='checksum mismatch'):
+            ec._load_pure_calibrator()
         ec.reset_pure_calibrator_cache()
 
     def test_payload_missing_the_calibrator_key_is_not_cached(self, tmp_path,
@@ -120,7 +108,9 @@ class TestLoaderRefusesTampering:
             ec, '__file__', str(tmp_path / 'pkg' / 'edge_calculator.py'))
 
         ec.reset_pure_calibrator_cache()
-        assert ec._load_pure_calibrator() is None
+        with pytest.raises(IntegrityError, match='no usable'):
+            ec._load_pure_calibrator()
+        assert ec._PURE_CALIBRATOR_LOADED is False
         assert ec._PURE_CALIBRATOR_LOADED is False, (
             'a keyless payload must not latch the cache — a repaired artifact '
             'would never be picked up for the life of the process'

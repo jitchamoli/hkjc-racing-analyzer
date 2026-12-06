@@ -48,6 +48,7 @@ import sys
 from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
+from datetime import datetime
 
 import config
 from betting.dividends import hkjc_declared_to_unit
@@ -58,6 +59,7 @@ CUTOFF_RE = re.compile(r'^\d{4}/\d{2}/\d{2}$')
 CUTOFF_FILE = Path(config.DB_PATH).parent / "hk_forward_cutoff.txt"
 LOG_FILE = Path(config.DB_PATH).parent / "hk_forward_validation.csv"
 REPLAY_LOG_FILE = Path(config.DB_PATH).parent / "hk_forward_validation_replay.csv"
+REPLAY_CSV_COLS = ["race_date", "races", "ticket_json", "metrics_json", "strategy_version"]
 
 # (label, leg_n, box_n, n_combos, pool)  — leg/box define capture; pool the dividend
 STRATS = [
@@ -285,6 +287,7 @@ def _score_meeting_replay(conn, date) -> dict | None:
     metrics: dict[str, dict] = {}
     n_races = 0
     skipped_unverified: list[int] = []
+    strategy_versions = set()
     for row in ticket_rows:
         rno = row["race_number"]
         try:
@@ -299,6 +302,7 @@ def _score_meeting_replay(conn, date) -> dict | None:
         if ticket.get("post_off_unverified"):
             skipped_unverified.append(rno)
             continue
+        strategy_versions.add(ticket.get('strategy_version') or 'legacy-unversioned')
 
         horses = by_race.get(rno, {})
         # position -> {"name", "number"} so hit logic can key by NUMBER
@@ -461,7 +465,10 @@ def _score_meeting_replay(conn, date) -> dict | None:
         print(f"  ⚠ {date}: skipped race(s) {sorted(skipped_unverified)} — ticket was "
               f"rebuilt post-off with no pre-off freeze on record (unverifiable)")
 
-    return {"_races": n_races, "labels": dict(acc), "metrics": metrics}
+    version = (next(iter(strategy_versions)) if len(strategy_versions) == 1
+               else 'mixed' if strategy_versions else 'unknown')
+    return {"_races": n_races, "labels": dict(acc), "metrics": metrics,
+            "_strategy_version": version}
 
 
 def _read_csv() -> list[dict]:
@@ -536,11 +543,12 @@ def _write_replay_row(date, replay):
     labels = replay["labels"]
     newrow = {"race_date": date, "races": replay["_races"],
               "ticket_json": json.dumps(labels),
-              "metrics_json": json.dumps(replay.get("metrics", {}))}
+              "metrics_json": json.dumps(replay.get("metrics", {})),
+              "strategy_version": replay.get('_strategy_version', 'legacy-unversioned')}
     rows.append(newrow)
     rows.sort(key=lambda r: r.get("race_date", ""))
     tmp = REPLAY_LOG_FILE.with_suffix(".csv.tmp")
-    cols = ["race_date", "races", "ticket_json", "metrics_json"]
+    cols = REPLAY_CSV_COLS
     with open(tmp, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
@@ -556,6 +564,8 @@ def _report_replay(rows: list[dict], title: str):
         return
     dates = sorted(r["race_date"] for r in rows)
     print(f"  meetings: {len(dates)}  ({dates[0]} .. {dates[-1]})")
+    versions = sorted({r.get('strategy_version') or 'legacy-unversioned' for r in rows})
+    print(f"  strategy version(s): {', '.join(versions)}")
     gate = "" if len(dates) >= 6 else "   [WARN] N<6 — DIRECTIONAL ONLY"
     print(f"  {'bet label':<23}{'hits/tickets':>13}{'Hit%':>8} {'95% CI':>13}"
           f"{'Profit%':>9}{'stake':>9}{'P&L':>11}{'ROI':>9}{gate}")
@@ -669,6 +679,21 @@ def _report(logged: list[dict], title: str):
         print("    REPLAY report shows (frozen race_bet_ticket). Pass --replay to see it.")
 
 
+def filter_prospective_replay(rows: list[dict], from_date: str,
+                              strategy_version: str) -> list[dict]:
+    if not CUTOFF_RE.fullmatch(from_date):
+        raise ValueError("from_date must use YYYY/MM/DD")
+    try:
+        datetime.strptime(from_date, '%Y/%m/%d')
+    except ValueError as exc:
+        raise ValueError("from_date must be a real calendar date") from exc
+    if not strategy_version:
+        raise ValueError("strategy_version is required")
+    return [row for row in rows
+            if row.get('race_date', '') >= from_date
+            and (row.get('strategy_version') or 'legacy-unversioned') == strategy_version]
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -679,7 +704,23 @@ def main() -> int:
     p.add_argument("--replay", action="store_true",
                    help="ALSO score the actual frozen bet_ticket (Finding #2 fix). "
                         "Forward-only — meetings before 2026-05-24 have no ticket.")
+    p.add_argument("--replay-from", metavar="YYYY/MM/DD",
+                   help="read-only frozen-ticket report from this date (inclusive); requires --report")
+    p.add_argument("--replay-version", default=config.STRATEGY_VERSION,
+                   help="strategy version for --replay-from (default: configured baseline)")
     args = p.parse_args()
+
+    if args.replay_from:
+        if not args.report:
+            raise SystemExit("--replay-from is read-only and must be used with --report")
+        try:
+            rows = filter_prospective_replay(
+                _read_replay_csv(), args.replay_from, args.replay_version,
+            )
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        _report_replay(rows, f"PROSPECTIVE FROZEN-TICKET REPLAY — {args.replay_version}")
+        return 0
 
     conn = sqlite3.connect(str(config.DB_PATH))
     conn.row_factory = sqlite3.Row

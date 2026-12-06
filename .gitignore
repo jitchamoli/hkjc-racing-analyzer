@@ -33,6 +33,8 @@ models/*.sha256.*-backup
 models/*.pkl.pre-*
 models/*.sha256.pre-*
 models/blend_calibrator.pkl.pre-*
+models/.production-artifacts.lock
+models/.production-artifact-transaction/
 
 # Killed-experiment archive CSVs (kept locally as evidence; do NOT consume
 # in any downstream evaluator — see memory:
