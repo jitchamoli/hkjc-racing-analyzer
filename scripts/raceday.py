@@ -9,7 +9,7 @@ Phases:
             generate_predictions + shadow_generate (rule_w=0.9) + tier_b_shadow.
             Locks the forward-validation snapshots before the live loop starts.
   live    — run REPEATEDLY before/after each race. Chains generate_predictions
-            (fresh odds) -> results_fetcher (merge results + strike badges).
+            (fresh odds) -> optional pre-off pool snapshot -> results_fetcher.
             Safe to run anytime: results_fetcher no-ops cleanly pre-race.
   finish  — run ONCE after the last race. Delegates to scripts.post_race
             (results ingest + auto-learn + trackers + dashboard regen + DB dump).
@@ -32,10 +32,15 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _run(label: str, cmd: list[str]) -> int:
+def _run(label: str, cmd: list[str], timeout: int | None = None) -> int:
     print(f"\n{'='*70}\n  {label}\n  $ {' '.join(cmd)}\n{'='*70}", flush=True)
     t0 = time.monotonic()
-    r = subprocess.run(cmd, cwd=str(REPO_ROOT))
+    try:
+        r = subprocess.run(cmd, cwd=str(REPO_ROOT), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        elapsed = time.monotonic() - t0
+        print(f"\n  [{label}] TIMEOUT after {elapsed:.1f}s", flush=True)
+        return 124
     elapsed = time.monotonic() - t0
     status = "OK" if r.returncode == 0 else f"FAIL (exit {r.returncode})"
     print(f"\n  [{label}] {status} in {elapsed:.1f}s", flush=True)
@@ -49,15 +54,26 @@ def _start(date: str, _extra: list[str]) -> int:
 
 
 def _live(date: str, _extra: list[str]) -> int:
-    rc = _run("LIVE 1/2 — fresh odds + dashboard",
+    rc = _run("LIVE 1/3 — fresh odds + dashboard",
               [sys.executable, 'generate_predictions.py', date])
     if rc != 0:
         print("\nABORT: prediction refresh failed. Skipping results merge.",
               file=sys.stderr)
         return rc
+    try:
+        capture_rc = _run("LIVE 2/3 — pre-off pool-market snapshot (optional)",
+                          [sys.executable, '-m', 'scripts.capture_pool_markets', date],
+                          timeout=60)
+    except OSError as exc:
+        print(f"\nWARN: optional pool-market capture could not start: {exc}",
+              file=sys.stderr)
+        capture_rc = None
+    if capture_rc not in (None, 0):
+        print("\nWARN: optional pool-market capture failed; continuing race-day flow.",
+              file=sys.stderr)
     # results_fetcher no-ops cleanly when no race has finished yet, so the same
     # `live` command is correct both before the first race and after each race.
-    return _run("LIVE 2/2 — merge results + strike badges",
+    return _run("LIVE 3/3 — merge results + strike badges",
                 [sys.executable, 'results_fetcher.py', date])
 
 

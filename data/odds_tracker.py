@@ -8,6 +8,7 @@ Detects steam moves, drifters, and late market support.
 import os
 import sqlite3
 import logging
+import json
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
@@ -54,6 +55,24 @@ class OddsDatabase:
                 CREATE INDEX IF NOT EXISTS idx_race_horse
                 ON odds_snapshots(race_date, race_number, horse_number)
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS pool_market_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    race_date TEXT NOT NULL,
+                    race_number INTEGER NOT NULL,
+                    venue TEXT NOT NULL,
+                    pool_type TEXT,
+                    pool_id TEXT,
+                    fetched_at TEXT NOT NULL,
+                    source_updated_at TEXT,
+                    source TEXT NOT NULL,
+                    raw_pool_json TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_pool_market_race
+                ON pool_market_snapshots(race_date, race_number, pool_type)
+            """)
             conn.commit()
         finally:
             conn.close()
@@ -96,6 +115,47 @@ class OddsDatabase:
             logger.debug(
                 f"Recorded odds snapshot: R{race_number} ({len(horses)} horses)"
             )
+        finally:
+            conn.close()
+
+    def record_pool_snapshot(
+        self,
+        race_date: str,
+        race_number: int,
+        venue: str,
+        fetched_at: str,
+        pools: List[Dict],
+        source: str = "hkjc_graphql",
+    ) -> int:
+        """Append raw pool observations without changing runner-odds history."""
+        rows = [
+            (
+                race_date,
+                race_number,
+                venue,
+                pool.get("oddsType"),
+                pool.get("id"),
+                fetched_at,
+                pool.get("lastUpdateTime"),
+                source,
+                json.dumps(pool, ensure_ascii=True, sort_keys=True),
+            )
+            for pool in pools
+            if isinstance(pool, dict)
+        ]
+        if not rows:
+            return 0
+        conn = self._get_conn()
+        try:
+            conn.executemany(
+                """INSERT INTO pool_market_snapshots
+                   (race_date, race_number, venue, pool_type, pool_id, fetched_at,
+                    source_updated_at, source, raw_pool_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                rows,
+            )
+            conn.commit()
+            return len(rows)
         finally:
             conn.close()
 
