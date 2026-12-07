@@ -95,11 +95,12 @@ def train_and_publish_model(model, features, labels, sample_weight,
         artifact_snapshot = snapshot_production_artifacts(model.MODEL_DIR)
         persist_artifact_snapshot(model.MODEL_DIR)
         backup_path = model.MODEL_FILE.with_suffix('.pkl.bak')
-        sha_backup = model._checksum_path().with_suffix('.sha256.bak')
+        sha_file = model.MODEL_FILE.with_suffix('.sha256')
+        sha_backup = sha_file.with_suffix('.sha256.bak')
         if model.MODEL_FILE.exists():
             model.MODEL_FILE.rename(backup_path)
-            if model._checksum_path().exists():
-                model._checksum_path().rename(sha_backup)
+            if sha_file.exists():
+                sha_file.rename(sha_backup)
             logger.info("Backed up old model")
 
         try:
@@ -107,13 +108,13 @@ def train_and_publish_model(model, features, labels, sample_weight,
                                  place_labels=place_labels, groups=groups)
         except BaseException:
             restore_production_artifacts(model.MODEL_DIR, artifact_snapshot)
-            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+            _finalize_model_backup(model.MODEL_FILE, sha_file,
                                    backup_path, sha_backup)
             _clear_transaction_snapshot(model.MODEL_DIR)
             raise
 
         if not model.MODEL_FILE.exists():
-            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+            _finalize_model_backup(model.MODEL_FILE, sha_file,
                                    backup_path, sha_backup)
             _clear_transaction_snapshot(model.MODEL_DIR)
             raise RuntimeError("Training did not produce a model artifact")
@@ -124,12 +125,12 @@ def train_and_publish_model(model, features, labels, sample_weight,
         except BaseException:
             logger.exception("Model/calibrator refresh failed; previous artifacts restored")
             restore_production_artifacts(model.MODEL_DIR, artifact_snapshot)
-            _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+            _finalize_model_backup(model.MODEL_FILE, sha_file,
                                    backup_path, sha_backup)
             _clear_transaction_snapshot(model.MODEL_DIR)
             raise
 
-        _finalize_model_backup(model.MODEL_FILE, model._checksum_path(),
+        _finalize_model_backup(model.MODEL_FILE, sha_file,
                                backup_path, sha_backup)
         _clear_transaction_snapshot(model.MODEL_DIR)
         return result

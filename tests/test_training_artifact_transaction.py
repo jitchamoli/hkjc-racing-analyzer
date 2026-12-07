@@ -3,9 +3,12 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 from train_ml_model import (
     refresh_production_artifacts,
     snapshot_production_artifacts,
+    train_and_publish_model,
 )
 from ml.artifact_lock import persist_artifact_snapshot, production_artifact_lock
 
@@ -45,6 +48,47 @@ def test_refresh_keeps_previous_artifacts_when_calibration_fails(tmp_path):
         raise AssertionError("calibration failure should abort the artifact refresh")
 
     assert {p.name: p.read_text() for p in model_dir.iterdir()} == old
+
+
+def test_training_failure_restores_model_and_checksum(tmp_path, monkeypatch):
+    model_dir = tmp_path / "models"
+    old = {
+        "hkjc_racing_model.pkl": "old-model",
+        "hkjc_racing_model.sha256": "old-checksum",
+        "blend_calibrator.pkl": "old-blend",
+        "blend_calibrator.sha256": "old-blend-checksum",
+        "pure_calibrator.pkl": "old-pure",
+        "pure_calibrator.sha256": "old-pure-checksum",
+    }
+    _write_artifacts(model_dir, old)
+    monkeypatch.setattr("config.MODEL_DIR", model_dir)
+
+    class FailingModel:
+        MODEL_DIR = model_dir
+        MODEL_FILE = model_dir / "hkjc_racing_model.pkl"
+
+        def train(self, *args, **kwargs):
+            raise RuntimeError("training failed")
+
+    with pytest.raises(RuntimeError, match="training failed"):
+        train_and_publish_model(FailingModel(), [], [], [], [], [])
+
+    assert {name: (model_dir / name).read_text() for name in old} == old
+    assert not list(model_dir.glob("*.bak"))
+    assert not (model_dir / ".production-artifact-transaction").exists()
+
+
+def test_pure_calibrator_runs_fit_when_training_holds_artifact_lock(monkeypatch):
+    import scripts.calibrate_pure as calibrate_pure
+
+    called = []
+    monkeypatch.setenv("HKJC_PRODUCTION_ARTIFACT_LOCK_HELD", "1")
+    monkeypatch.setattr(sys, "argv", ["calibrate_pure"])
+    monkeypatch.setattr(calibrate_pure, "collect_pairs", lambda last_n: ([], []))
+    monkeypatch.setattr(calibrate_pure, "fit_and_save", lambda probs, labels: called.append(True))
+
+    assert calibrate_pure.main() == 0
+    assert called == [True]
 
 
 def test_refresh_keeps_new_artifacts_when_both_calibrators_succeed(tmp_path):
