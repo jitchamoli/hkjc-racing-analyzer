@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 
 from ml.integrity import write_checksummed_bytes
 import logging
