@@ -1,37 +1,37 @@
 {
   "_meta": {
-    "baseline_win_rate": 0.082622,
-    "n_total_rows": 60468,
+    "baseline_win_rate": 0.082623,
+    "n_total_rows": 60576,
     "prior_strength": 200,
     "lift_to_score": 2.0
   },
   "B": {
     "score": 49,
-    "n": 16957,
-    "win_rate": 0.0762,
-    "lift_pp": -0.64,
-    "effective_lift_pp": -0.64
+    "n": 16986,
+    "win_rate": 0.0761,
+    "lift_pp": -0.66,
+    "effective_lift_pp": -0.65
   },
   "TT": {
     "score": 50,
-    "n": 27757,
-    "win_rate": 0.0832,
+    "n": 27819,
+    "win_rate": 0.0831,
     "lift_pp": 0.05,
     "effective_lift_pp": 0.05
   },
   "V": {
-    "score": 49,
-    "n": 2842,
-    "win_rate": 0.0799,
-    "lift_pp": -0.27,
-    "effective_lift_pp": -0.26
+    "score": 50,
+    "n": 2847,
+    "win_rate": 0.0801,
+    "lift_pp": -0.25,
+    "effective_lift_pp": -0.24
   },
   "H": {
     "score": 51,
-    "n": 5919,
-    "win_rate": 0.0885,
-    "lift_pp": 0.59,
-    "effective_lift_pp": 0.57
+    "n": 5927,
+    "win_rate": 0.0884,
+    "lift_pp": 0.58,
+    "effective_lift_pp": 0.56
   },
   "P": {
     "score": 51,
@@ -42,31 +42,31 @@
   },
   "CP": {
     "score": 49,
-    "n": 5336,
-    "win_rate": 0.0772,
-    "lift_pp": -0.54,
-    "effective_lift_pp": -0.52
+    "n": 5346,
+    "win_rate": 0.0771,
+    "lift_pp": -0.56,
+    "effective_lift_pp": -0.54
   },
   "XB": {
     "score": 48,
-    "n": 5958,
-    "win_rate": 0.0747,
-    "lift_pp": -0.79,
-    "effective_lift_pp": -0.77
+    "n": 5973,
+    "win_rate": 0.0748,
+    "lift_pp": -0.78,
+    "effective_lift_pp": -0.75
   },
   "BO": {
     "score": 55,
-    "n": 197,
-    "win_rate": 0.1371,
-    "lift_pp": 5.44,
-    "effective_lift_pp": 2.7
+    "n": 198,
+    "win_rate": 0.1364,
+    "lift_pp": 5.37,
+    "effective_lift_pp": 2.67
   },
   "SR": {
     "score": 47,
-    "n": 1793,
-    "win_rate": 0.0675,
-    "lift_pp": -1.51,
-    "effective_lift_pp": -1.36
+    "n": 1797,
+    "win_rate": 0.0673,
+    "lift_pp": -1.53,
+    "effective_lift_pp": -1.38
   },
   "B1": {
     "score": 48,
