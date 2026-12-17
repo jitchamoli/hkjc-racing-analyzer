@@ -1,24 +1,17 @@
 {
-  "CHAOS": {
-    "hit": 0,
-    "total": 1,
-    "rate": 0.0,
-    "ci_low": 0.0,
-    "ci_high": 0.7935
-  },
   "EDGE": {
     "hit": 6,
-    "total": 11,
-    "rate": 0.5455,
-    "ci_low": 0.2801,
-    "ci_high": 0.7873
+    "total": 14,
+    "rate": 0.4286,
+    "ci_low": 0.2138,
+    "ci_high": 0.6741
   },
   "HIGH": {
-    "hit": 11,
-    "total": 38,
-    "rate": 0.2895,
-    "ci_low": 0.17,
-    "ci_high": 0.4476
+    "hit": 8,
+    "total": 36,
+    "rate": 0.2222,
+    "ci_low": 0.1172,
+    "ci_high": 0.3808
   },
   "LOW": {
     "hit": 0,
