@@ -1,24 +1,17 @@
 {
-  "CHAOS": {
-    "hit": 0,
-    "total": 1,
-    "rate": 0.0,
-    "ci_low": 0.0,
-    "ci_high": 0.7935
-  },
   "EDGE": {
-    "hit": 6,
-    "total": 11,
-    "rate": 0.5455,
-    "ci_low": 0.2801,
-    "ci_high": 0.7873
+    "hit": 4,
+    "total": 15,
+    "rate": 0.2667,
+    "ci_low": 0.109,
+    "ci_high": 0.5195
   },
   "HIGH": {
-    "hit": 11,
+    "hit": 6,
     "total": 38,
-    "rate": 0.2895,
-    "ci_low": 0.17,
-    "ci_high": 0.4476
+    "rate": 0.1579,
+    "ci_low": 0.0744,
+    "ci_high": 0.3042
   },
   "LOW": {
     "hit": 0,
@@ -28,10 +21,10 @@
     "ci_high": 0.6576
   },
   "MED": {
-    "hit": 4,
-    "total": 21,
-    "rate": 0.1905,
-    "ci_low": 0.0767,
-    "ci_high": 0.4
+    "hit": 3,
+    "total": 18,
+    "rate": 0.1667,
+    "ci_low": 0.0584,
+    "ci_high": 0.3922
   }
 }
