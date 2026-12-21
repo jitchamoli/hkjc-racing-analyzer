@@ -1,17 +1,17 @@
 {
   "EDGE": {
-    "hit": 6,
-    "total": 14,
-    "rate": 0.4286,
-    "ci_low": 0.2138,
-    "ci_high": 0.6741
+    "hit": 4,
+    "total": 15,
+    "rate": 0.2667,
+    "ci_low": 0.109,
+    "ci_high": 0.5195
   },
   "HIGH": {
-    "hit": 8,
-    "total": 36,
-    "rate": 0.2222,
-    "ci_low": 0.1172,
-    "ci_high": 0.3808
+    "hit": 6,
+    "total": 38,
+    "rate": 0.1579,
+    "ci_low": 0.0744,
+    "ci_high": 0.3042
   },
   "LOW": {
     "hit": 0,
@@ -21,10 +21,10 @@
     "ci_high": 0.6576
   },
   "MED": {
-    "hit": 4,
-    "total": 21,
-    "rate": 0.1905,
-    "ci_low": 0.0767,
-    "ci_high": 0.4
+    "hit": 3,
+    "total": 18,
+    "rate": 0.1667,
+    "ci_low": 0.0584,
+    "ci_high": 0.3922
   }
 }

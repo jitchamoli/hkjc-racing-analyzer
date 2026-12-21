@@ -1,65 +1,65 @@
 {
   "_meta": {
-    "baseline_win_rate": 0.082611,
-    "n_total_rows": 60815,
+    "baseline_win_rate": 0.082591,
+    "n_total_rows": 60963,
     "prior_strength": 200,
     "lift_to_score": 2.0
   },
   "B": {
     "score": 49,
-    "n": 17048,
-    "win_rate": 0.076,
-    "lift_pp": -0.66,
-    "effective_lift_pp": -0.65
+    "n": 17074,
+    "win_rate": 0.0761,
+    "lift_pp": -0.65,
+    "effective_lift_pp": -0.64
   },
   "TT": {
     "score": 50,
-    "n": 27939,
+    "n": 28001,
     "win_rate": 0.0832,
     "lift_pp": 0.06,
     "effective_lift_pp": 0.06
   },
   "V": {
     "score": 50,
-    "n": 2854,
-    "win_rate": 0.0802,
-    "lift_pp": -0.24,
-    "effective_lift_pp": -0.22
+    "n": 2858,
+    "win_rate": 0.0801,
+    "lift_pp": -0.25,
+    "effective_lift_pp": -0.23
   },
   "H": {
     "score": 51,
-    "n": 5942,
-    "win_rate": 0.0884,
-    "lift_pp": 0.57,
-    "effective_lift_pp": 0.56
+    "n": 5949,
+    "win_rate": 0.0886,
+    "lift_pp": 0.6,
+    "effective_lift_pp": 0.58
   },
   "P": {
     "score": 51,
-    "n": 1387,
-    "win_rate": 0.088,
-    "lift_pp": 0.53,
-    "effective_lift_pp": 0.47
+    "n": 1390,
+    "win_rate": 0.0885,
+    "lift_pp": 0.59,
+    "effective_lift_pp": 0.52
   },
   "CP": {
     "score": 49,
-    "n": 5371,
-    "win_rate": 0.0769,
-    "lift_pp": -0.57,
-    "effective_lift_pp": -0.55
+    "n": 5394,
+    "win_rate": 0.0768,
+    "lift_pp": -0.58,
+    "effective_lift_pp": -0.56
   },
   "XB": {
     "score": 48,
-    "n": 6006,
-    "win_rate": 0.0748,
+    "n": 6015,
+    "win_rate": 0.0746,
     "lift_pp": -0.79,
-    "effective_lift_pp": -0.76
+    "effective_lift_pp": -0.77
   },
   "BO": {
     "score": 55,
     "n": 198,
     "win_rate": 0.1364,
     "lift_pp": 5.38,
-    "effective_lift_pp": 2.67
+    "effective_lift_pp": 2.68
   },
   "SR": {
     "score": 47,
@@ -70,10 +70,10 @@
   },
   "B1": {
     "score": 47,
-    "n": 393,
-    "win_rate": 0.0636,
-    "lift_pp": -1.9,
-    "effective_lift_pp": -1.26
+    "n": 394,
+    "win_rate": 0.0635,
+    "lift_pp": -1.91,
+    "effective_lift_pp": -1.27
   },
   "V1": {
     "score": 50,
