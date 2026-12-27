@@ -56,15 +56,18 @@ python3 -m pytest -q
 python3 -m scripts.validate_hk --report --replay
 ```
 
-Use frozen-ticket replay for the recorded recommendations; synthetic top-N
-backtests are not actual ticket ROI. Backtests using closing odds can be
-optimistic compared with prices available before the race.
+Use `--replay` to score frozen recommendation tickets, or
+`--placed-replay-from YYYY/MM/DD` to replay user-confirmed placed bets.
+Synthetic top-N backtests are not actual ticket ROI. Backtests using closing
+odds can be optimistic compared with prices available before the race.
 
 The feature schema is maintained in `ml/feature_schema.py`. The frozen
-`race_bet_ticket` is the source of truth for dashboard, WhatsApp and replay
-consistency. RacingAPI credentials are optional and are not required for the
-HKJC workflow; other jurisdiction ingestion currently depends on that inactive
-subscription.
+`race_bet_ticket` is the recommendation record used for dashboard, WhatsApp and
+recommendation replay consistency. `placed_bet_log` stores user-confirmed
+wagers and actual stakes; entries and corrections are accepted only before
+scheduled post. Official incident reports and odds-movement analysis are
+research/shadow data and do not change production rankings. Optional
+non-HKJC data integrations may require third-party credentials.
 
 More detail: [model](docs/ml-model.md) · [dashboard](docs/dashboard.md) ·
 [betting and validation](docs/betting-strategy.md) · [data](docs/renavon.md).
