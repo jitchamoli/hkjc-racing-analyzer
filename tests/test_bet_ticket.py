@@ -193,7 +193,7 @@ def test_pre_result_merge_first_build_marks_source_and_stamps():
 
 def test_pre_result_merge_identical_refreshes_timestamps_only():
     """Same combos + labels + legs → keep prior history/source, refresh
-    frozen_at, and retain the last verified odds timestamp. No archive."""
+    frozen_at, and keep the prior timestamp marked as stale provenance."""
     old = {
         'total_combos': 3, 'bets': [{'label': 'BOX QIN-3',
                                      'legs': [{'number': 1}, {'number': 2}, {'number': 3}]}],
@@ -206,6 +206,7 @@ def test_pre_result_merge_identical_refreshes_timestamps_only():
     assert merged['source'] == 'pre_off_build'
     assert merged['frozen_at'] == '2026-05-27 14:00:00'
     assert merged['odds_snapshot_at'] == '2026-05-27 10:00:00'
+    assert merged['odds_snapshot_source'] == 'retained_previous'
     assert merged['superseded_tickets'] == []
 
 

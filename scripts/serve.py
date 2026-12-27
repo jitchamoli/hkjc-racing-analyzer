@@ -46,6 +46,25 @@ class State:
     last_refresh_error = None
 
 
+def _require_pre_race_entry(race_date: str, race: dict) -> None:
+    """Reject placed-bet entry or correction at/after scheduled post or results."""
+    if race.get('results_available') or any(
+        horse.get('actual_position') not in (None, 0, '')
+        for horse in (race.get('horses') or [])
+    ):
+        raise ValueError("placed bets can only be changed before results are available")
+    try:
+        race_day = datetime.strptime(race_date, '%Y/%m/%d').date()
+        post_time = datetime.strptime(race.get('time', ''), '%H:%M').time()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("race date and scheduled post time are required") from exc
+    scheduled_post = datetime.combine(
+        race_day, post_time, tzinfo=ZoneInfo('Asia/Hong_Kong')
+    )
+    if datetime.now(ZoneInfo('Asia/Hong_Kong')) >= scheduled_post:
+        raise ValueError("placed bets can only be changed before scheduled post")
+
+
 def run_refresh(race_date: str) -> None:
     """Execute generate_predictions.py for the given date."""
     State.last_refresh_log = ""
@@ -187,6 +206,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                              if r.get('race_number') == race_number), None)
                 if not race or not race.get('bet_ticket'):
                     raise ValueError("no frozen ticket found in dashboard data")
+                _require_pre_race_entry(race_date, race)
                 ticket = race['bet_ticket']
                 bet_indices = [s.get('ticket_index') for s in payload.get('selections', [])
                                if isinstance(s, dict)]
@@ -209,6 +229,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     record_selected_frozen_bets,
                 )
                 init_schema(conn)
+                has_prediction_log = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' "
+                    "AND name='prediction_log'"
+                ).fetchone()
+                if has_prediction_log and conn.execute(
+                    'SELECT 1 FROM prediction_log WHERE race_date=? AND race_number=? '
+                    'AND results_filled=1 LIMIT 1', (race_date, race_number),
+                ).fetchone():
+                    raise ValueError("placed bets cannot be changed after results are recorded")
                 db_ticket_row = conn.execute(
                     'SELECT ticket_json FROM race_bet_ticket WHERE race_date=? AND race_number=?',
                     (race_date, race_number),
