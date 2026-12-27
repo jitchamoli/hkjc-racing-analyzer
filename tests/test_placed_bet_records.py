@@ -1,8 +1,10 @@
 import sqlite3
 import json
 import threading
+from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -185,6 +187,8 @@ def test_local_api_records_selected_bet_without_changing_recommendation(tmp_path
     monkeypatch.setattr(serve, 'ROOT', tmp_path)
     monkeypatch.setattr(serve, 'RESULTS', results)
 
+    race_start = datetime.now(ZoneInfo('Asia/Hong_Kong')) + timedelta(hours=2)
+    race_date = race_start.strftime('%Y/%m/%d')
     ticket = {
         'odds_snapshot_at': '2026-12-06T09:59:00+08:00',
         'bets': [
@@ -194,15 +198,18 @@ def test_local_api_records_selected_bet_without_changing_recommendation(tmp_path
              'legs': [{'number': n, 'name': f'H{n}'} for n in range(1, 6)]},
         ],
     }
-    race_data = [{'race_number': 1, 'bet_ticket': ticket,
+    race_data = [{'race_number': 1, 'time': race_start.strftime('%H:%M'),
+                  'bet_ticket': ticket,
                   'horses': [{'number': n, 'win_odds': 3 + n, 'place_odds': 1 + n / 10}
                              for n in range(1, 9)]}]
-    (results / 'race_data_20261206.json').write_text(json.dumps(race_data))
+    (results / f"race_data_{race_date.replace('/', '')}.json").write_text(
+        json.dumps(race_data)
+    )
     conn = sqlite3.connect(tracking / 'horse_history.db')
     conn.execute("CREATE TABLE race_bet_ticket "
                  "(race_date TEXT, race_number INTEGER, ticket_json TEXT, logged_at TEXT)")
     conn.execute('INSERT INTO race_bet_ticket VALUES (?,?,?,?)',
-                 ('2026/12/06', 1, json.dumps(ticket), 'frozen'))
+                 (race_date, 1, json.dumps(ticket), 'frozen'))
     conn.commit()
     conn.close()
 
@@ -211,7 +218,7 @@ def test_local_api_records_selected_bet_without_changing_recommendation(tmp_path
     thread.start()
     base = f'http://127.0.0.1:{server.server_port}'
     payload = {
-        'race_date': '2026/12/06', 'race_number': 1,
+        'race_date': race_date, 'race_number': 1,
         'request_id': 'api-test-1',
         'selections': [{'ticket_index': 1, 'actual_stake': 100}],
         'odds_snapshot': {'runners': {'1': {'win_odds': 4}}},
@@ -221,7 +228,8 @@ def test_local_api_records_selected_bet_without_changing_recommendation(tmp_path
                       headers={'Content-Type': 'application/json'}, method='POST')
         with urlopen(req) as resp:
             saved = json.load(resp)
-        with urlopen(base + '/api/placed-bets?race_date=2026%2F12%2F06&race_number=1') as resp:
+        with urlopen(base + '/api/placed-bets?race_date='
+                     + race_date.replace('/', '%2F') + '&race_number=1') as resp:
             current = json.load(resp)
     finally:
         server.shutdown()
@@ -237,3 +245,61 @@ def test_local_api_records_selected_bet_without_changing_recommendation(tmp_path
     assert current['id'] == saved['id']
     assert rec_ticket[0]['label'] == 'BOX TRIO-5'
     assert json.loads(frozen_after) == ticket
+
+
+def test_local_api_rejects_placed_bet_after_scheduled_post(tmp_path, monkeypatch):
+    from scripts import serve
+    from urllib.error import HTTPError
+
+    results = tmp_path / 'results'
+    tracking = tmp_path / 'tracking_data'
+    results.mkdir()
+    tracking.mkdir()
+    monkeypatch.setattr(serve, 'ROOT', tmp_path)
+    monkeypatch.setattr(serve, 'RESULTS', results)
+
+    race_start = datetime.now(ZoneInfo('Asia/Hong_Kong')) - timedelta(minutes=5)
+    race_date = race_start.strftime('%Y/%m/%d')
+    ticket = {
+        'odds_snapshot_at': (race_start - timedelta(minutes=10)).isoformat(),
+        'bets': [{'label': 'STRAIGHT QIN', 'pool': 'QUINELLA', 'combos': 1,
+                  'legs': [{'number': 2}, {'number': 5}]}],
+    }
+    (results / f"race_data_{race_date.replace('/', '')}.json").write_text(
+        json.dumps([{'race_number': 1, 'time': race_start.strftime('%H:%M'),
+                     'bet_ticket': ticket, 'horses': []}])
+    )
+    conn = sqlite3.connect(tracking / 'horse_history.db')
+    conn.execute("CREATE TABLE race_bet_ticket "
+                 "(race_date TEXT, race_number INTEGER, ticket_json TEXT, logged_at TEXT)")
+    conn.execute('INSERT INTO race_bet_ticket VALUES (?,?,?,?)',
+                 (race_date, 1, json.dumps(ticket), 'frozen'))
+    conn.commit()
+    conn.close()
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    payload = {
+        'race_date': race_date, 'race_number': 1, 'request_id': 'late-api-test',
+        'selections': [{'ticket_index': 0, 'actual_stake': 10}],
+    }
+    try:
+        req = Request(f'http://127.0.0.1:{server.server_port}/api/placed-bets',
+                      data=json.dumps(payload).encode(),
+                      headers={'Content-Type': 'application/json'}, method='POST')
+        with pytest.raises(HTTPError) as exc:
+            urlopen(req)
+        assert exc.value.code == 400
+        assert 'before scheduled post' in exc.value.read().decode()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+    conn = sqlite3.connect(tracking / 'horse_history.db')
+    table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='placed_bet_log'"
+    ).fetchone()
+    assert not table or conn.execute('SELECT COUNT(*) FROM placed_bet_log').fetchone()[0] == 0
+    conn.close()

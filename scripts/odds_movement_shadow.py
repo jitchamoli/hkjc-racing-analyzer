@@ -93,14 +93,19 @@ def evaluate(race_db: Path, odds_db: Path, race_date: str | None = None) -> dict
             params = (race_date,)
         tickets = race_conn.execute(query, params).fetchall()
         scored = []
+        excluded = defaultdict(int)
         for ticket_row in tickets:
             try:
                 ticket = json.loads(ticket_row['ticket_json'])
             except (TypeError, json.JSONDecodeError):
+                excluded['invalid_ticket'] += 1
+                continue
+            if ticket.get('odds_snapshot_source') != 'generator_before_scheduled_post':
+                excluded['unverified_or_retained_snapshot'] += 1
                 continue
             cutoff = ticket.get('odds_snapshot_at')
-            if (ticket.get('odds_snapshot_source') != 'generator_before_scheduled_post'
-                    or not cutoff):
+            if not cutoff:
+                excluded['missing_snapshot_time'] += 1
                 continue
             key = (ticket_row['race_date'], ticket_row['race_number'])
             predictions = race_conn.execute(
@@ -117,6 +122,8 @@ def evaluate(race_db: Path, odds_db: Path, race_date: str | None = None) -> dict
                                  [dict(row) for row in snapshots], cutoff)
             if result is not None:
                 scored.append(result)
+            else:
+                excluded['prediction_or_runner_snapshot_misaligned'] += 1
     finally:
         race_conn.close()
         odds_conn.close()
@@ -133,6 +140,7 @@ def evaluate(race_db: Path, odds_db: Path, race_date: str | None = None) -> dict
         'model_top4_hits': model_hits,
         'movement_only_top4_hits': movement_hits,
         'capture_denominator': denominator,
+        'excluded_races': dict(sorted(excluded.items())),
         'interpretation': 'descriptive shadow only; no thresholds or model changes',
     }
 

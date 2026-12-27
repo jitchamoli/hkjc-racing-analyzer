@@ -657,7 +657,7 @@ def _merge_ticket_pre_result(old_ticket: dict | None, new_ticket: dict,
         preserve the actual odds snapshot timestamp when available, and init
         empty superseded_tickets.
       - same signature → preserve prior source + superseded_tickets; refresh
-        frozen_at and preserve the last known odds snapshot provenance.
+        frozen_at and mark a missing new snapshot as retained, not current.
       - different signature (combos / labels / legs) → archive old
         into superseded_tickets[] with superseded_at, replace with
         new, mark source=pre_off_refresh.
@@ -674,7 +674,8 @@ def _merge_ticket_pre_result(old_ticket: dict | None, new_ticket: dict,
     if _ticket_signature(old_ticket) == _ticket_signature(new_ticket):
         if not merged.get('odds_snapshot_at'):
             merged['odds_snapshot_at'] = old_ticket.get('odds_snapshot_at')
-            merged['odds_snapshot_source'] = old_ticket.get('odds_snapshot_source')
+            if merged['odds_snapshot_at']:
+                merged['odds_snapshot_source'] = 'retained_previous'
         merged['source'] = old_ticket.get('source', 'pre_off_build')
         merged['superseded_tickets'] = history
         return merged
