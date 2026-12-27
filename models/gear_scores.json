@@ -1,79 +1,79 @@
 {
   "_meta": {
-    "baseline_win_rate": 0.082591,
-    "n_total_rows": 60963,
+    "baseline_win_rate": 0.082609,
+    "n_total_rows": 61071,
     "prior_strength": 200,
     "lift_to_score": 2.0
   },
   "B": {
     "score": 49,
-    "n": 17074,
+    "n": 17105,
     "win_rate": 0.0761,
     "lift_pp": -0.65,
     "effective_lift_pp": -0.64
   },
   "TT": {
     "score": 50,
-    "n": 28001,
-    "win_rate": 0.0832,
-    "lift_pp": 0.06,
-    "effective_lift_pp": 0.06
+    "n": 28066,
+    "win_rate": 0.0833,
+    "lift_pp": 0.07,
+    "effective_lift_pp": 0.07
   },
   "V": {
     "score": 50,
-    "n": 2858,
-    "win_rate": 0.0801,
-    "lift_pp": -0.25,
-    "effective_lift_pp": -0.23
+    "n": 2864,
+    "win_rate": 0.0803,
+    "lift_pp": -0.23,
+    "effective_lift_pp": -0.22
   },
   "H": {
     "score": 51,
-    "n": 5949,
-    "win_rate": 0.0886,
-    "lift_pp": 0.6,
-    "effective_lift_pp": 0.58
+    "n": 5957,
+    "win_rate": 0.0885,
+    "lift_pp": 0.59,
+    "effective_lift_pp": 0.57
   },
   "P": {
     "score": 51,
-    "n": 1390,
-    "win_rate": 0.0885,
-    "lift_pp": 0.59,
-    "effective_lift_pp": 0.52
+    "n": 1392,
+    "win_rate": 0.0884,
+    "lift_pp": 0.58,
+    "effective_lift_pp": 0.5
   },
   "CP": {
     "score": 49,
-    "n": 5394,
-    "win_rate": 0.0768,
-    "lift_pp": -0.58,
-    "effective_lift_pp": -0.56
+    "n": 5409,
+    "win_rate": 0.0769,
+    "lift_pp": -0.57,
+    "effective_lift_pp": -0.55
   },
   "XB": {
     "score": 48,
-    "n": 6015,
-    "win_rate": 0.0746,
-    "lift_pp": -0.79,
-    "effective_lift_pp": -0.77
+    "n": 6032,
+    "win_rate": 0.0748,
+    "lift_pp": -0.78,
+    "effective_lift_pp": -0.76
   },
   "BO": {
     "score": 55,
     "n": 198,
     "win_rate": 0.1364,
     "lift_pp": 5.38,
-    "effective_lift_pp": 2.68
+    "effective_lift_pp": 2.67
   },
   "SR": {
     "score": 47,
-    "n": 1805,
+    "n": 1806,
     "win_rate": 0.0676,
-    "lift_pp": -1.5,
-    "effective_lift_pp": -1.35
+    "lift_pp": -1.51,
+    "effective_lift_pp": -1.36
   },
   "B1": {
     "score": 47,
-    "n": 394,
-    "win_rate": 0.0635,
-    "lift_pp": -1.91,
-    "effective_lift_pp": -1.27
+    "n": 395,
+    "win_rate": 0.0633,
+    "lift_pp": -1.93,
+    "effective_lift_pp": -1.28
   },
   "V1": {
     "score": 50,
