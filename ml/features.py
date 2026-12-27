@@ -754,8 +754,10 @@ class FeatureEngineering:
                 "  (SELECT COUNT(*) FROM race_results rr2 "
                 "   WHERE rr2.race_date = rr.race_date "
                 "     AND rr2.race_number = rr.race_number "
+                "     AND rr2.venue = rr.venue "
                 "     AND rr2.finish_position > 0) as field_size "
                 "FROM race_results rr WHERE rr.horse_name = ? "
+                "  AND rr.venue IN ('Sha Tin', 'Happy Valley') "
                 "  AND rr.race_date < ? AND rr.running_position != '' "
                 "ORDER BY rr.race_date DESC, rr.race_number DESC LIMIT 1",
                 (horse_name, before_date),

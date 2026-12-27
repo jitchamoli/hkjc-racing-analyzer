@@ -280,8 +280,9 @@ def calibrate_probabilities(analyses, field_size: int = 12,
     The post-blend calibrator (step 3) corrects a residual under-prediction
     bias on the post-C1 anchored-sigmoid distribution — top picks were
     predicted ~32% but actual win rate was ~46% on a 5,966-race holdout.
-    Calibrator is fit by `scripts/calibrate_blend.py`; absent file → step 3
-    is skipped (backwards-compatible).
+    Calibrator is fit by `scripts/calibrate_blend.py`. Production requires a
+    verified calibrator artifact; a missing or invalid file raises an integrity
+    error rather than returning uncalibrated probabilities.
 
     Per-horse isotonic preserves rank ordering (monotonic), so renormalizing
     after applying maintains both the win-prob calibration and sum-to-one.

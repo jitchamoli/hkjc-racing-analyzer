@@ -35,10 +35,14 @@ count, unit and paper status, replacing applicable rank-indexed TRIO/F4 legs.
 Unsupported bets, unverifiable fields and absent prices are not manufactured.
 Ranker scores are not win probabilities and must not drive staking or value.
 
-The first run covered 868 races across 88 test meetings. Top-four-in-five
-capture was 7.49% for ranking versus 7.60% for classification, with a paired
-interval crossing zero. Eligible historical frozen-system tickets showed a
-better point estimate but a wide interval crossing zero. This candidate is
-NOT approved for production or automatic prospective deployment. Historical
-source corrections and actual-starter assumptions remain research limitations.
-Future pre-off shadow logging is a separate step if evidence warrants it.
+The saved diagnostic (`tracking_data/top4_diagnostic.json`) covers 869 races
+across 88 test meetings. Top-four-in-five capture was 8.17% for classification
+versus 6.67% for ranking; the paired 95% interval for ranker minus classifier
+crosses zero. Fixed-box synthetic ROI was negative for both models (TRIO:
+-24.1% classifier, -43.7% ranker; FIRST 4: -17.8% classifier, -44.3% ranker).
+For 328 eligible frozen system tickets across 16 meetings, point ROI was
+-39.7% for production and -30.5% for the ranker, with a wide paired interval
+that crosses zero. These are historical counterfactual results, not confirmed
+user wagers. This candidate is NOT approved for production or automatic
+prospective deployment. Historical source corrections and actual-starter
+assumptions remain research limitations.

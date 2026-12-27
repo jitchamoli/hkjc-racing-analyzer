@@ -37,11 +37,13 @@ Usage:
   python3 -m scripts.validate_hk --include-burned # ALSO show the pre-cutoff meetings,
                                                   #   clearly labelled (NOT written to CSV)
   python3 -m scripts.validate_hk --set-cutoff 2026/05/20
+  python3 -m scripts.validate_hk --report --placed-replay-from 2026/05/24
 """
 from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import re
 import sqlite3
 import sys
@@ -253,21 +255,62 @@ def _score_meeting(conn, date) -> dict:
     return acc
 
 
-def _score_meeting_replay(conn, date) -> dict | None:
-    """Score the ACTUAL frozen bet_ticket for each race on `date`.
+def _score_meeting_replay(conn, date, source='recommendation') -> dict | None:
+    """Score frozen recommendations or user-confirmed placed bets for a date.
 
-    Returns None when no race_bet_ticket rows exist (forward-only — meetings
-    before 2026-05-24 weren't logged). Returns {label: [stake_combos, ret,
+    Returns None when the selected source has no rows. `recommendation` reads
+    race_bet_ticket; `placed` reads the active, user-confirmed placed_bet_log
+    record for each race. Returns {label: [stake_combos, ret,
     hits]} keyed by the user-visible ticket label (BOX QIN-4, BOX TRIO-5,
     F4 BOX-5, ...) — so the report names match what was actually staked.
 
     Solves Finding #2 2026-05-24: the synthetic _score_meeting reported
     F4 BOX-5 hits on R8/R11 that were never in the ticket (gated out).
     """
-    ticket_rows = conn.execute(
-        "SELECT race_number, ticket_json FROM race_bet_ticket WHERE race_date=?",
-        (date,),
-    ).fetchall()
+    if source == 'recommendation':
+        ticket_rows = conn.execute(
+            "SELECT race_number, ticket_json FROM race_bet_ticket WHERE race_date=?",
+            (date,),
+        ).fetchall()
+    elif source == 'placed':
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='placed_bet_log'"
+        ).fetchone()
+        if not exists:
+            return None
+        placed_rows = conn.execute(
+            "SELECT p.race_number, p.ticket_json FROM placed_bet_log p "
+            "WHERE p.race_date=? AND NOT EXISTS ("
+            "  SELECT 1 FROM placed_bet_log n WHERE n.supersedes_id=p.id"
+            ") ORDER BY p.id",
+            (date,),
+        ).fetchall()
+        ticket_rows = []
+        for row in placed_rows:
+            try:
+                placed_bets = json.loads(row['ticket_json'])
+                if not isinstance(placed_bets, list):
+                    continue
+                bets = []
+                for bet in placed_bets:
+                    combos = int(bet['combos'])
+                    actual_stake = float(bet['actual_stake'])
+                    if combos <= 0 or not math.isfinite(actual_stake) or actual_stake <= 0:
+                        continue
+                    bets.append({
+                        'label': bet['label'], 'pool': bet['pool'],
+                        'combos': combos, 'unit_stake': actual_stake / combos,
+                        'legs': [{'number': number} for number in bet['legs']],
+                    })
+                if bets:
+                    ticket_rows.append({
+                        'race_number': row['race_number'],
+                        'ticket_json': json.dumps({'bets': bets}),
+                    })
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                continue
+    else:
+        raise ValueError(f"unknown replay source: {source!r}")
     if not ticket_rows:
         return None
 
@@ -302,7 +345,10 @@ def _score_meeting_replay(conn, date) -> dict | None:
         if ticket.get("post_off_unverified"):
             skipped_unverified.append(rno)
             continue
-        strategy_versions.add(ticket.get('strategy_version') or 'legacy-unversioned')
+        strategy_versions.add(
+            'user-confirmed' if source == 'placed'
+            else ticket.get('strategy_version') or 'legacy-unversioned'
+        )
 
         horses = by_race.get(rno, {})
         # position -> {"name", "number"} so hit logic can key by NUMBER
@@ -471,6 +517,11 @@ def _score_meeting_replay(conn, date) -> dict | None:
             "_strategy_version": version}
 
 
+def _score_meeting_placed_replay(conn, date) -> dict | None:
+    """Score active user-confirmed placed-bet records for one meeting."""
+    return _score_meeting_replay(conn, date, source='placed')
+
+
 def _read_csv() -> list[dict]:
     if not LOG_FILE.exists():
         return []
@@ -557,10 +608,10 @@ def _write_replay_row(date, replay):
     tmp.replace(REPLAY_LOG_FILE)
 
 
-def _report_replay(rows: list[dict], title: str):
+def _report_replay(rows: list[dict], title: str, source_description=None):
     print(f"\n{'='*68}\n  {title}\n{'='*68}")
     if not rows:
-        print("  (no meetings with frozen tickets yet — replay-mode is forward-only)")
+        print("  (no replay records in the selected date range)")
         return
     dates = sorted(r["race_date"] for r in rows)
     print(f"  meetings: {len(dates)}  ({dates[0]} .. {dates[-1]})")
@@ -612,8 +663,10 @@ def _report_replay(rows: list[dict], title: str):
             profit_pct = f'{100 * profitable / tickets:.1f}%'
         print(f"  {lbl:<23}{hit_count:>13}{hit_pct:>8} {interval:>13}"
               f"{profit_pct:>9}{stake:>9.0f}{ret-stake:>+11.1f}{roi:>+9.1f}%{flag}")
-    print("\n  REPLAY: scored from the actual frozen bet_ticket (not synthetic).")
-    print("  This is what was really recommended/staked, post-gate filtering.")
+    source_description = source_description or (
+        'frozen recommendation tickets; recommendations are not confirmed purchases'
+    )
+    print(f"\n  REPLAY: scored from {source_description}.")
     print("  Hit% = winning selections, including unpriced wins; Profit% = return > entire ticket cost.")
     print("  95% CI is a ticket-level Wilson interval; correlated races/meetings may widen it.")
     if unknown:
@@ -702,12 +755,14 @@ def main() -> int:
                    help="also show pre-cutoff meetings (labelled, NOT written to CSV)")
     p.add_argument("--set-cutoff", metavar="YYYY/MM/DD", help="set the frozen cutoff date")
     p.add_argument("--replay", action="store_true",
-                   help="ALSO score the actual frozen bet_ticket (Finding #2 fix). "
+                   help="ALSO score frozen recommendation tickets (not confirmed purchases). "
                         "Forward-only — meetings before 2026-05-24 have no ticket.")
     p.add_argument("--replay-from", metavar="YYYY/MM/DD",
                    help="read-only frozen-ticket report from this date (inclusive); requires --report")
     p.add_argument("--replay-version", default=config.STRATEGY_VERSION,
                    help="strategy version for --replay-from (default: configured baseline)")
+    p.add_argument("--placed-replay-from", metavar="YYYY/MM/DD",
+                   help="read-only replay of user-confirmed placed bets from this date; requires --report")
     args = p.parse_args()
 
     if args.replay_from:
@@ -720,6 +775,42 @@ def main() -> int:
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
         _report_replay(rows, f"PROSPECTIVE FROZEN-TICKET REPLAY — {args.replay_version}")
+        return 0
+
+    if args.placed_replay_from:
+        if not args.report:
+            raise SystemExit("--placed-replay-from is read-only and must be used with --report")
+        if not CUTOFF_RE.fullmatch(args.placed_replay_from):
+            raise SystemExit("--placed-replay-from must use YYYY/MM/DD")
+        try:
+            datetime.strptime(args.placed_replay_from, '%Y/%m/%d')
+        except ValueError as exc:
+            raise SystemExit("--placed-replay-from must use a real YYYY/MM/DD date") from exc
+        conn = sqlite3.connect(str(config.DB_PATH))
+        conn.row_factory = sqlite3.Row
+        table_exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='placed_bet_log'"
+        ).fetchone()
+        dates = (conn.execute(
+            "SELECT DISTINCT race_date FROM placed_bet_log WHERE race_date>=? ORDER BY race_date",
+            (args.placed_replay_from,),
+        ).fetchall() if table_exists else [])
+        rows = []
+        for date_row in dates:
+            date = date_row['race_date']
+            replay = _score_meeting_placed_replay(conn, date)
+            if replay is not None:
+                rows.append({
+                    'race_date': date, 'races': replay['_races'],
+                    'ticket_json': json.dumps(replay['labels']),
+                    'metrics_json': json.dumps(replay.get('metrics', {})),
+                    'strategy_version': 'user-confirmed',
+                })
+        conn.close()
+        _report_replay(
+            rows, 'USER-CONFIRMED PLACED-BET REPLAY',
+            'active user-confirmed placed_bet_log records',
+        )
         return 0
 
     conn = sqlite3.connect(str(config.DB_PATH))

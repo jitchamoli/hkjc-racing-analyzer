@@ -7,7 +7,7 @@ under-prediction bias on the *post-blend* distribution — top picks predicted
 ~32% actually win ~46% of the time on the 5,966-race holdout.
 
 This script fits a SECOND isotonic on (production calibrated_prob → actual_won)
-across the held-out 20% of historical races. It saves to
+across the dedicated 70-85% calibration fold. It saves to
 `models/blend_calibrator.pkl` (with .sha256 sidecar) and is loaded + applied
 by core/scorer.py:calibrate_probabilities after the market blend.
 

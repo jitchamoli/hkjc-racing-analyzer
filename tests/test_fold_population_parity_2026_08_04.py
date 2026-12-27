@@ -24,8 +24,9 @@ a tautology of `grouped_temporal_indices`. It never reads the model's
 future drift too.
 
 Given this repo's history of leak-inflated results, "small today" is not a
-defence. This test compares backtest's first test group against the boundary
-the model actually recorded.
+defence. These tests compare the recorded boundary against the DB prefix ending
+at the model artifact's own final test race, so later result ingestion cannot
+silently move the historical fold.
 """
 import sqlite3
 
@@ -43,6 +44,18 @@ def _model_fold_metadata():
 
 
 class TestFoldBoundariesAgree:
+    @staticmethod
+    def _rows_through_model_end(conn, meta):
+        from scripts.backtest import _load_training_window_rows
+
+        last_group = (meta.get('folds') or {}).get('test', {}).get('last_group')
+        if not last_group:
+            pytest.skip('model pickle carries no final test group')
+        last_date, last_race = last_group.rsplit('-', 1)
+        boundary = (last_date, int(last_race))
+        return [r for r in _load_training_window_rows(conn)
+                if (r['race_date'], int(r['race_number'])) <= boundary]
+
     def test_backtest_test_fold_starts_where_the_model_says(self):
         meta = _model_fold_metadata()
         folds = meta.get('folds') or {}
@@ -54,17 +67,18 @@ class TestFoldBoundariesAgree:
             pytest.skip('no local DB')
         conn = sqlite3.connect(str(config.DB_PATH))
         conn.row_factory = sqlite3.Row
-        from scripts.backtest import load_held_out_races, group_by_race
-        races = group_by_race(load_held_out_races(conn))
+        from ml.folds import split_rows_by_race
+        rows = self._rows_through_model_end(conn, meta)
+        races = split_rows_by_race(rows)['test']
         conn.close()
         if not races:
             pytest.skip('no held-out races')
 
         # Match the pickle's own key format: "YYYY/MM/DD-<race_number>".
-        bt_first = min(races, key=lambda k: (k[0], int(k[1])))
-        bt_first = f"{bt_first[0]}-{int(bt_first[1])}"
+        first = min((r['race_date'], int(r['race_number'])) for r in races)
+        bt_first = f"{first[0]}-{first[1]}"
         assert bt_first == model_first, (
-            f"backtest's test fold starts at {bt_first} but the model recorded "
+            f"reconstructed test fold starts at {bt_first} but the model recorded "
             f"{model_first} — the two are cutting folds over different race "
             f"populations, so backtest is scoring races the model calibrated on"
         )
@@ -79,8 +93,7 @@ class TestFoldBoundariesAgree:
             pytest.skip('no local DB')
         conn = sqlite3.connect(str(config.DB_PATH))
         conn.row_factory = sqlite3.Row
-        from scripts.backtest import _load_training_window_rows
-        rows = _load_training_window_rows(conn)
+        rows = self._rows_through_model_end(conn, meta)
         conn.close()
         n_bt = len({(r['race_date'], r['race_number']) for r in rows})
         assert n_bt == n_model, (
