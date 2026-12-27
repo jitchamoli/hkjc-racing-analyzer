@@ -47,11 +47,12 @@ cannot isolate overseas-row removal from incomplete-field quarantine or
 changed temporal boundaries.
 
 Historical feature helpers still query the full horse-history database.
-In particular, the running-position helper derives a historical field size
-with date/race-number COUNT(*) without a venue filter (ml/features.py).
-This remains a residual integrity risk for colliding or incomplete historical
-fields; it is not established as the cause of the R10 difference. Both arms
-used the same reconstructed vectors in this comparison.
+At the time of this audit, the running-position helper derived historical
+field size with a date/race-number COUNT(*) without a venue filter. Fixed on
+2026-12-27: the helper now uses only Sha Tin/Happy Valley source races and
+counts finishers from the same venue. This was not established as the cause of
+the R10 difference. Both arms in the original comparison used the same
+reconstructed vectors.
 
 ## Next Verification
 
