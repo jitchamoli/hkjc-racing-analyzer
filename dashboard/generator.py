@@ -341,13 +341,16 @@ def _compute_odds_age_minutes(odds_db, race_date: str, race_number: int):
         conn = odds_db._get_conn()
         try:
             row = conn.execute(
-                "SELECT MAX(timestamp) FROM odds_snapshots "
-                "WHERE race_date = ? AND race_number = ?",
+                "SELECT timestamp FROM odds_snapshots "
+                "WHERE race_date = ? AND race_number = ? ORDER BY id DESC LIMIT 1",
                 (race_date, race_number),
             ).fetchone()
             if row and row[0]:
-                last_ts = datetime.strptime(row[0], '%Y-%m-%d %H:%M:%S')
-                return max(0, int((datetime.now() - last_ts).total_seconds() / 60))
+                last_ts = datetime.fromisoformat(str(row[0]).replace('Z', '+00:00'))
+                if last_ts.tzinfo is None:
+                    last_ts = last_ts.replace(tzinfo=ZoneInfo('Asia/Hong_Kong'))
+                now = datetime.now(ZoneInfo('Asia/Hong_Kong'))
+                return max(0, int((now - last_ts).total_seconds() / 60))
         finally:
             conn.close()
     except Exception:
@@ -650,17 +653,17 @@ def _merge_ticket_pre_result(old_ticket: dict | None, new_ticket: dict,
          archives the old ticket into `superseded_tickets[]`.
 
     Behavior:
-      - first build (old=None) → tag source=pre_off_build, stamp
-        frozen_at + odds_snapshot_at, init empty superseded_tickets.
-      - same signature → preserve prior source + superseded_tickets,
-        refresh timestamps only.
+      - first build (old=None) → tag source=pre_off_build, stamp frozen_at,
+        preserve the actual odds snapshot timestamp when available, and init
+        empty superseded_tickets.
+      - same signature → preserve prior source + superseded_tickets; refresh
+        frozen_at and preserve the last known odds snapshot provenance.
       - different signature (combos / labels / legs) → archive old
         into superseded_tickets[] with superseded_at, replace with
         new, mark source=pre_off_refresh.
     """
     merged = dict(new_ticket)
     merged['frozen_at'] = generated_at
-    merged['odds_snapshot_at'] = generated_at
 
     if old_ticket is None:
         merged['source'] = 'pre_off_build'
@@ -669,6 +672,9 @@ def _merge_ticket_pre_result(old_ticket: dict | None, new_ticket: dict,
 
     history = list(old_ticket.get('superseded_tickets') or [])
     if _ticket_signature(old_ticket) == _ticket_signature(new_ticket):
+        if not merged.get('odds_snapshot_at'):
+            merged['odds_snapshot_at'] = old_ticket.get('odds_snapshot_at')
+            merged['odds_snapshot_source'] = old_ticket.get('odds_snapshot_source')
         merged['source'] = old_ticket.get('source', 'pre_off_build')
         merged['superseded_tickets'] = history
         return merged
@@ -848,14 +854,9 @@ def finalize_tickets_and_stakes(all_races: list, race_date: str, analyzer) -> No
             )
         r['bet_ticket'] = merged
 
-    # Card-level allocated-spend disclosure (audit 2026-06-08 #1). The
-    # pre-build apply_card_exposure_cap pro-rates the SUGGESTED budget, but the
-    # HK$10 unit floor + automatic add-ons push the actual frozen allocation
-    # above it — and that overshoot was never surfaced, so the card LOOKED
-    # capped while real exposure was 2x+ the limit. Per user decision we do NOT
-    # drop bets (all MAIN reward-max boxes are kept); instead we compute the
-    # true allocated total and flag the residual honestly so the dashboard +
-    # bankroll guard show real exposure and the user can trim manually.
+    # Card-level recommended-allocation disclosure. This is projected exposure,
+    # not confirmed spend; placed_bet_log is the accounting source for wagers.
+    # Bets remain intact and the user can trim the recommendation manually.
     cap_frac = getattr(_cfg, 'CARD_EXPOSURE_CAP', 0.10)
     cap_amount = _cfg.BANKROLL * cap_frac
     pending = [r for r in all_races
@@ -878,7 +879,7 @@ def finalize_tickets_and_stakes(all_races: list, race_date: str, analyzer) -> No
         r['card_over_cap_amount'] = round(over_cap, 2)
     if over_cap > 0:
         logger.warning(
-            f"Card played-pool exposure ${card_allocated:.0f} exceeds "
+            f"Card recommended played-pool allocation ${card_allocated:.0f} exceeds "
             f"{cap_frac*100:.0f}% cap (${cap_amount:.0f}) by ${over_cap:.0f} on "
             f"{race_date} — bets NOT dropped (MAIN bets kept); flagged for "
             f"manual trim."
@@ -1097,6 +1098,8 @@ def build_bet_ticket(race: dict, *, race_date: str, model_version: str,
         'conviction_tier': race.get('conviction_tier'),
         'has_edge': bool(race.get('has_edge')),
         'odds_age_minutes': race.get('odds_age_minutes'),
+        'odds_snapshot_at': race.get('odds_snapshot_at'),
+        'odds_snapshot_source': race.get('odds_snapshot_source'),
         'bankroll': race.get('bankroll'),
         'suggested_stake': stake,
         'total_combos': int(total_combos),
@@ -1148,6 +1151,8 @@ def build_race_data(race, analyses, race_date, db, odds_db, analyzer=None):
         "class_type": race.class_type,
         "going": race.going,
         "course": race.course,
+        "odds_snapshot_at": None,
+        "odds_snapshot_source": None,
         "horses": [],
     }
 
@@ -1292,15 +1297,17 @@ def build_race_data(race, analyses, race_date, db, odds_db, analyzer=None):
             ).fetchone()
             race_finished = bool(row)
         race_offed = False
+        pre_off_verified = False
         race_time_str = getattr(race, 'time', '') or ''
-        today_str = datetime.now().strftime('%Y/%m/%d')
+        now_hkt = datetime.now(ZoneInfo('Asia/Hong_Kong'))
+        today_str = now_hkt.strftime('%Y/%m/%d')
         if race_time_str and race_date == today_str:
             try:
                 hh, mm = race_time_str.split(':')[:2]
-                now = datetime.now()
                 post_minutes = int(hh) * 60 + int(mm)
-                now_minutes = now.hour * 60 + now.minute
+                now_minutes = now_hkt.hour * 60 + now_hkt.minute
                 race_offed = now_minutes >= post_minutes
+                pre_off_verified = not race_offed
             except (ValueError, AttributeError):
                 pass
         if not race_finished and not race_offed:
@@ -1310,8 +1317,13 @@ def build_race_data(race, analyses, race_date, db, odds_db, analyzer=None):
                 for h in race.horses if (h.win_odds or 0) > 0
             ]
             if odds_horses:
-                odds_db.record_snapshot(race_date, race.race_number,
-                                        odds_horses, source='generator')
+                race_data['odds_snapshot_at'] = odds_db.record_snapshot(
+                    race_date, race.race_number, odds_horses, source='generator'
+                )
+                race_data['odds_snapshot_source'] = (
+                    'generator_before_scheduled_post'
+                    if pre_off_verified else 'generator_unverified'
+                )
     except Exception:
         pass  # snapshot failure must not block prediction generation
 

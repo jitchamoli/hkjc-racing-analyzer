@@ -178,19 +178,22 @@ def test_edge_tier_without_resolvable_edge_horse_stays_empty():
 
 def test_pre_result_merge_first_build_marks_source_and_stamps():
     """First-time build (no prior ticket): tag source=pre_off_build, stamp
-    frozen_at + odds_snapshot_at, init empty superseded_tickets list."""
+    frozen_at, preserve actual odds provenance, init empty history."""
     new = {'total_combos': 3, 'bets': [{'label': 'BOX QIN-3',
-                                        'legs': [{'number': 1}, {'number': 2}, {'number': 3}]}]}
+                                        'legs': [{'number': 1}, {'number': 2}, {'number': 3}]}],
+           'odds_snapshot_at': '2026-05-27T09:59:00+08:00',
+           'odds_snapshot_source': 'generator_before_scheduled_post'}
     merged = _merge_ticket_pre_result(None, new, '2026-05-27 10:00:00')
     assert merged['source'] == 'pre_off_build'
     assert merged['frozen_at'] == '2026-05-27 10:00:00'
-    assert merged['odds_snapshot_at'] == '2026-05-27 10:00:00'
+    assert merged['odds_snapshot_at'] == '2026-05-27T09:59:00+08:00'
+    assert merged['odds_snapshot_source'] == 'generator_before_scheduled_post'
     assert merged['superseded_tickets'] == []
 
 
 def test_pre_result_merge_identical_refreshes_timestamps_only():
-    """Same combos + labels + legs → keep prior superseded_tickets/source,
-    refresh frozen_at + odds_snapshot_at only. No archive."""
+    """Same combos + labels + legs → keep prior history/source, refresh
+    frozen_at, and retain the last verified odds timestamp. No archive."""
     old = {
         'total_combos': 3, 'bets': [{'label': 'BOX QIN-3',
                                      'legs': [{'number': 1}, {'number': 2}, {'number': 3}]}],
@@ -202,7 +205,7 @@ def test_pre_result_merge_identical_refreshes_timestamps_only():
     merged = _merge_ticket_pre_result(old, new, '2026-05-27 14:00:00')
     assert merged['source'] == 'pre_off_build'
     assert merged['frozen_at'] == '2026-05-27 14:00:00'
-    assert merged['odds_snapshot_at'] == '2026-05-27 14:00:00'
+    assert merged['odds_snapshot_at'] == '2026-05-27 10:00:00'
     assert merged['superseded_tickets'] == []
 
 

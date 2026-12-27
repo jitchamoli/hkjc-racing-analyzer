@@ -5,8 +5,8 @@ Usage:
     python3 -m scripts.bankroll_status 2026/06/03
     python3 -m scripts.bankroll_status 2026/06/03 --bankroll 1000
 
-Recomputes the day's realised P&L from the frozen bet tickets + results and
-reports whether the daily loss / exposure caps have been hit. Read-only.
+Recomputes realised P&L from confirmed placed-bet records + results. Frozen
+recommendation tickets provide only estimated exposure. Read-only.
 """
 import argparse
 import os

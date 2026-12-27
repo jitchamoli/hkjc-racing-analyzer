@@ -15,6 +15,9 @@ def test_qpl_box_replay_and_stake_analysis_agree(positions, expected):
     conn.row_factory = sqlite3.Row
     conn.executescript('''
         CREATE TABLE race_bet_ticket (race_date TEXT, race_number INTEGER, ticket_json TEXT);
+        CREATE TABLE placed_bet_log (id INTEGER PRIMARY KEY, race_date TEXT,
+            race_number INTEGER, ticket_json TEXT, actual_total_stake REAL,
+            supersedes_id INTEGER);
         CREATE TABLE prediction_log (race_date TEXT, race_number INTEGER,
             horse_number INTEGER, horse_name TEXT, actual_position INTEGER, results_filled INTEGER);
         CREATE TABLE race_dividends (race_date TEXT, race_number INTEGER,
@@ -29,6 +32,11 @@ def test_qpl_box_replay_and_stake_analysis_agree(positions, expected):
            'unit_stake': 10, 'legs': [{'number': i, 'name': f'H{i}'} for i in (1, 2, 3)]}
     conn.execute('INSERT INTO race_bet_ticket VALUES (?,?,?)',
                  ('2026/10/11', 1, json.dumps({'bets': [bet]})))
+    placed = {'label': bet['label'], 'pool': bet['pool'], 'combos': bet['combos'],
+              'legs': [1, 2, 3], 'actual_stake': 30}
+    conn.execute('INSERT INTO placed_bet_log '
+                 '(race_date,race_number,ticket_json,actual_total_stake) VALUES (?,?,?,?)',
+                 ('2026/10/11', 1, json.dumps([placed]), 30))
     for h in horses:
         conn.execute('INSERT INTO prediction_log VALUES (?,?,?,?,?,1)',
                      ('2026/10/11', 1, h['number'], h['name'], h['actual_position']))

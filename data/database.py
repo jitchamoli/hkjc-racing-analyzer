@@ -387,6 +387,27 @@ class HorseDatabase:
         c.execute("CREATE INDEX IF NOT EXISTS idx_results_trainer_date ON race_results(trainer, race_date)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_results_jt_pair_date ON race_results(jockey, trainer, race_date)")
 
+        # Official per-runner steward incident notes, joined by meeting/race/
+        # horse number. Kept separate from outcomes and only used for shadow
+        # analysis until its predictive value is forward-validated.
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS race_incident_reports (
+                race_date TEXT NOT NULL,
+                race_number INTEGER NOT NULL,
+                horse_number INTEGER NOT NULL,
+                horse_name TEXT NOT NULL,
+                placing TEXT NOT NULL DEFAULT '',
+                incident_text TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                fetched_at TEXT NOT NULL,
+                PRIMARY KEY (race_date, race_number, horse_number)
+            )
+        """)
+        c.execute("""
+            CREATE INDEX IF NOT EXISTS idx_incident_horse_date
+            ON race_incident_reports(horse_name, race_date)
+        """)
+
         self.conn.commit()
 
     def record_cancelled_race(self, race_date: str, race_number: int,
