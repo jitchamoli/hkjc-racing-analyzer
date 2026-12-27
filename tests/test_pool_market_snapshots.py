@@ -51,3 +51,16 @@ def test_pool_snapshot_is_append_only_and_does_not_change_horse_odds(tmp_path):
     conn.close()
     assert pool_count == 2
     assert odds == [(7, 3.4, 1.5)]
+
+
+def test_runner_snapshot_returns_hkt_capture_timestamp(tmp_path):
+    db = OddsDatabase(str(tmp_path / 'odds.db'))
+    captured_at = '2026-12-06T10:02:03+08:00'
+    returned_at = db.record_snapshot('2026/12/06', 1, [
+        {'number': 7, 'name': 'Horse', 'win_odds': 3.4, 'place_odds': 1.5}
+    ], source='generator', captured_at=captured_at)
+
+    conn = sqlite3.connect(db.db_path)
+    stored_at = conn.execute('SELECT timestamp FROM odds_snapshots').fetchone()[0]
+    conn.close()
+    assert returned_at == stored_at == captured_at

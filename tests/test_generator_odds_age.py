@@ -2,6 +2,7 @@
 import os
 import tempfile
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from unittest.mock import patch
 
 from data.odds_tracker import OddsDatabase
@@ -46,7 +47,9 @@ def test_no_snapshot_returns_none():
 
 def test_snapshot_45min_ago_returns_45():
     """Snapshot recorded 45 minutes ago → age ≈ 45."""
-    ts_str = (datetime.now() - timedelta(minutes=45)).strftime('%Y-%m-%d %H:%M:%S')
+    ts_str = (datetime.now(ZoneInfo('Asia/Hong_Kong')) - timedelta(minutes=45)).isoformat(
+        timespec='seconds'
+    )
     db, path = _make_odds_db(ts_str=ts_str)
     try:
         age = _compute_odds_age_minutes(db, '2026/04/27', 5)

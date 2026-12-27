@@ -76,6 +76,12 @@ def main():
     _run("1/6 results ingest + auto-learn",
          [sys.executable, 'results_fetcher.py', args.race_date, '--auto-learn'])
 
+    # Official incident text is evidence for reviewing prior-run performance,
+    # but remains outside production probabilities until forward-validated.
+    _run("1a/6 sync official HKJC incident reports",
+         [sys.executable, '-m', 'scripts.backfill_stewards_reports',
+          '--date', args.race_date], required=False)
+
     _run("calibration audit (frozen pre-off probabilities)",
          [sys.executable, '-m', 'scripts.calibration_report'], required=False)
 

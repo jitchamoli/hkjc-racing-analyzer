@@ -5,12 +5,10 @@ discipline) was session state: the optimizer sizes each bet from a bankroll
 number but never knows how much you've already lost today, so there is no
 daily-loss limit and no chase-prevention.
 
-This module fills that gap. It recomputes the day's realised P&L from
-`race_bet_ticket` (recommended bets in configured played pools) + results EVERY call — no
-persistent state file, so it can't drift. Realised P&L is taken from the
-canonical replay scorer (`scripts.validate_hk._score_meeting_replay`), the same
-one `validate_hk --replay` and `stake_ab` use, so the numbers match everywhere
-(parity invariant).
+This module recomputes confirmed spend and realised P&L from the active,
+user-confirmed `placed_bet_log` records + results on every call. Frozen
+`race_bet_ticket` recommendations are used only to estimate planned exposure;
+they are not evidence that a bet was placed.
 
 No edge is assumed. With the project's no-demonstrated-edge posture the only
 sound staking is small/flat; this guard simply enforces the loss limits and
@@ -29,10 +27,12 @@ import config
 @dataclass
 class DailyStatus:
     date: str
-    staked: float             # total staked today (resolved + pending)
-    staked_resolved: float    # staked on races that have results
-    returned: float           # returns on resolved tickets
-    realized_pnl: float       # returned - staked_resolved
+    staked: float             # recommended stake estimate, resolved + pending
+    placed_staked: float      # confirmed spend from active placed-bet records
+    n_placed_bets: int        # confirmed placed-bet lines
+    staked_resolved: float    # confirmed stake on races that have results
+    returned: float           # returns on confirmed resolved bets
+    realized_pnl: float       # returned - confirmed resolved stake
     realized_pnl_pct: float   # realized_pnl / bankroll
     exposure_pct: float       # staked / bankroll
     n_bets: int               # number of bet lines today
@@ -43,9 +43,15 @@ class DailyStatus:
 
     def banner(self) -> str:
         flag = f"STOP - {self.halt_reason}" if self.halted else "OK"
-        return (f"DAY {self.date}: staked ${self.staked:.0f} "
-                f"({self.exposure_pct * 100:.1f}%) | "
-                f"P&L ${self.realized_pnl:+.0f} ({self.realized_pnl_pct * 100:+.1f}%) | "
+        if not self.n_placed_bets:
+            pnl = "P&L unrecorded"
+        elif not self.n_resolved_races:
+            pnl = "P&L pending results"
+        else:
+            pnl = f"P&L ${self.realized_pnl:+.0f} ({self.realized_pnl_pct * 100:+.1f}%)"
+        return (f"DAY {self.date}: placed ${self.placed_staked:.0f} "
+                f"({self.n_placed_bets} lines) | recommended ${self.staked:.0f} est. "
+                f"({self.exposure_pct * 100:.1f}%) | {pnl} | "
                 f"{self.n_resolved_races} races resolved | {flag}")
 
 
@@ -126,11 +132,44 @@ def _counted_replay_totals(replay: Optional[dict]) -> Tuple[float, float, int]:
     return staked, returned, replay["_races"]
 
 
+def _placed_totals(conn: sqlite3.Connection, date: str) -> Tuple[float, int]:
+    """Return confirmed configured-pool spend and line count for active records."""
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='placed_bet_log'"
+    ).fetchone()
+    if not exists:
+        return 0.0, 0
+    rows = conn.execute(
+        "SELECT p.ticket_json FROM placed_bet_log p WHERE p.race_date=? "
+        "AND NOT EXISTS (SELECT 1 FROM placed_bet_log n WHERE n.supersedes_id=p.id)",
+        (date,),
+    ).fetchall()
+    total, count = 0.0, 0
+    for row in rows:
+        try:
+            bets = json.loads(row["ticket_json"] if isinstance(row, sqlite3.Row) else row[0])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(bets, list):
+            continue
+        for bet in bets:
+            if not isinstance(bet, dict) or not _is_counted_label(bet.get("label")):
+                continue
+            try:
+                stake = float(bet.get("actual_stake", 0))
+            except (TypeError, ValueError):
+                continue
+            if stake > 0:
+                total += stake
+                count += 1
+    return total, count
+
+
 def daily_status(date: str, bankroll: Optional[float] = None,
                  conn: Optional[sqlite3.Connection] = None) -> DailyStatus:
     """Compute the bankroll-guard status for `date` (YYYY/MM/DD)."""
     # Imported lazily — validate_hk pulls in a lot, and this avoids a cycle.
-    from scripts.validate_hk import _score_meeting_replay
+    from scripts.validate_hk import _score_meeting_placed_replay
 
     bankroll = config.BANKROLL if bankroll is None else bankroll
     c, owned = _open(conn)
@@ -146,7 +185,8 @@ def daily_status(date: str, bankroll: Optional[float] = None,
             total_staked += s
             n_bets += n
 
-        replay = _score_meeting_replay(c, date)
+        placed_staked, n_placed_bets = _placed_totals(c, date)
+        replay = _score_meeting_placed_replay(c, date)
         staked_resolved, returned, n_resolved = _counted_replay_totals(replay)
     finally:
         if owned:
@@ -165,6 +205,8 @@ def daily_status(date: str, bankroll: Optional[float] = None,
     return DailyStatus(
         date=date,
         staked=total_staked,
+        placed_staked=placed_staked,
+        n_placed_bets=n_placed_bets,
         staked_resolved=staked_resolved,
         returned=returned,
         realized_pnl=realized_pnl,

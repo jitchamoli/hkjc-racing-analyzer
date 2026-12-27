@@ -10,6 +10,7 @@ import sqlite3
 import logging
 import json
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -83,12 +84,15 @@ class OddsDatabase:
         race_number: int,
         horses: List[Dict],
         source: str = "auto",
-    ):
+        captured_at: Optional[str] = None,
+    ) -> str:
         """Insert a snapshot for all horses in a race.
 
         horses: list of dicts with keys: number, name, win_odds, place_odds
         """
-        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ts = captured_at or datetime.now(ZoneInfo("Asia/Hong_Kong")).isoformat(
+            timespec="seconds"
+        )
         conn = self._get_conn()
         try:
             conn.executemany(
@@ -115,6 +119,7 @@ class OddsDatabase:
             logger.debug(
                 f"Recorded odds snapshot: R{race_number} ({len(horses)} horses)"
             )
+            return ts
         finally:
             conn.close()
 
