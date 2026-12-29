@@ -8,9 +8,10 @@ Phases:
   start   — run ONCE in the morning. Delegates to scripts.race_day:
             generate_predictions + shadow_generate (rule_w=0.9) + tier_b_shadow.
             Locks the forward-validation snapshots before the live loop starts.
-  live    — run REPEATEDLY before/after each race. Chains generate_predictions
-            (fresh odds) -> optional pre-off pool snapshot -> results_fetcher.
-            Safe to run anytime: results_fetcher no-ops cleanly pre-race.
+  live    — one-shot fresh odds + dashboard + results refresh.
+  monitor — run once and leave active through the meeting. Refreshes the card
+            every five minutes from 30 minutes pre-off, then every minute in
+            the final five minutes.
   finish  — run ONCE after the last race. Delegates to scripts.post_race
             (results ingest + auto-learn + trackers + dashboard regen + DB dump).
             Extra flags (e.g. --skip-dump) are forwarded to post_race.
@@ -82,7 +83,12 @@ def _finish(date: str, extra: list[str]) -> int:
                 [sys.executable, '-m', 'scripts.post_race', date, *extra])
 
 
-PHASES = {'start': _start, 'live': _live, 'finish': _finish}
+def _monitor(date: str, _extra: list[str]) -> int:
+    return _run("MONITOR — scheduled pre-race refreshes",
+                [sys.executable, '-m', 'scripts.monitor', date])
+
+
+PHASES = {'start': _start, 'live': _live, 'monitor': _monitor, 'finish': _finish}
 
 
 def main():
@@ -98,6 +104,7 @@ def main():
         nxt = {
             'start': "Now run `raceday live` before/after each race through the card.",
             'live': "Re-run `raceday live` to refresh; `raceday finish` after the last race.",
+            'monitor': "Monitoring complete; run `raceday finish` after the last race.",
             'finish': "Meeting closed. ROI for trackers: python3 -m scripts.backfill_dividends --last 1",
         }[args.phase]
         print(f"\n  {args.phase.upper()} OK — {nxt}")

@@ -78,7 +78,9 @@ BANKROLL_LOSS_BLOCKS_BETS = False
 
 # Monitor
 POLL_INTERVAL = 300  # seconds
-PRE_RACE_WINDOW = 360  # seconds
+PRE_RACE_WINDOW = 1800  # seconds before scheduled post to begin monitoring
+FAST_POLL_WINDOW = 300  # seconds before scheduled post
+FAST_POLL_INTERVAL = 60  # seconds during the final five minutes
 
 # ML hyperparameters
 # colsample_bytree=1.0: with only 19 features, column subsampling saves

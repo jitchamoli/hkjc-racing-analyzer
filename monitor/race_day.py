@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Race day odds monitor.
-
-Wakes up ~6 minutes before each race, fetches odds, detects market moves,
-and regenerates the dashboard with auto-refresh enabled.
-"""
+"""Poll current race cards and odds before each scheduled post."""
 
 import asyncio
 import json
@@ -11,6 +7,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +34,25 @@ logger = logging.getLogger(__name__)
 import config
 POLL_INTERVAL = config.POLL_INTERVAL
 PRE_RACE_WINDOW = config.PRE_RACE_WINDOW
+FAST_POLL_WINDOW = config.FAST_POLL_WINDOW
+FAST_POLL_INTERVAL = config.FAST_POLL_INTERVAL
+
+
+def _poll_interval_seconds(remaining_seconds: float) -> int:
+    if remaining_seconds <= FAST_POLL_WINDOW:
+        return FAST_POLL_INTERVAL
+    return POLL_INTERVAL
+
+
+def _poll_delay_seconds(remaining_seconds: float, elapsed_seconds: float) -> float:
+    remaining_after_refresh = remaining_seconds - elapsed_seconds
+    if remaining_after_refresh <= 0:
+        return 0.0
+
+    interval = _poll_interval_seconds(remaining_seconds)
+    elapsed_in_interval = max(0.0, elapsed_seconds) % interval
+    delay_to_next_tick = interval - elapsed_in_interval
+    return min(delay_to_next_tick, remaining_after_refresh)
 
 
 def _look_up_latest_odds(odds_db, race_date, race_num, horse_num):
@@ -315,7 +331,8 @@ async def run_monitor(race_date: str):
         # redundant detect_venue HTTP call per pre-race window).
         meeting_venue = fetcher.api.detect_venue(race_date)
 
-        # Step 2: Process each race
+        # Refresh the full card periodically; the current card endpoint carries
+        # updated runners, carried weight, horse weight, gear, and win odds.
         for race_no, race_time in race_times:
             wake_time = race_time - timedelta(seconds=PRE_RACE_WINDOW)
             now = datetime.now()
@@ -328,68 +345,80 @@ async def run_monitor(race_date: str):
                 logger.info(f"R{race_no} already started 5+ min ago, skipping")
                 continue
 
-            # Snapshot and regenerate
-            logger.info(f"R{race_no}: Pre-race window active")
-            await snapshot_odds(fetcher, race_date, race_no, odds_db=odds_db, venue=meeting_venue)
+            while True:
+                remaining = (race_time - datetime.now()).total_seconds()
+                if remaining <= 0:
+                    break
 
-            # Sharp-move auto-rerun trigger (spec §7): if any top-2 pick moved
-            # ≥ 25% (steam) or ≥ 40% (cold), force a full re-run.
-            date_str = race_date.replace('/', '')
-            race_data_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                'results', f'race_data_{date_str}.json',
-            )
-            sharp_move = False
-            if os.path.exists(race_data_path):
-                try:
-                    with open(race_data_path) as f:
-                        prev = json.load(f)
-                    prev_races = prev if isinstance(prev, list) else prev.get('races', [])
-                    for race_prev in prev_races:
-                        for h in race_prev.get('horses', [])[:2]:  # top-2 only
-                            prev_odds = h.get('win_odds', 0)
-                            curr_odds = _look_up_latest_odds(
-                                odds_db, race_date,
-                                race_prev['race_number'], h['number'],
-                            )
-                            if prev_odds and curr_odds:
-                                pct = (curr_odds - prev_odds) / prev_odds
-                                if pct <= -0.25 or pct >= 0.40:
-                                    sharp_move = True
-                                    logger.info(
-                                        f"Sharp move on R{race_prev['race_number']} "
-                                        f"#{h['number']}: {prev_odds} → {curr_odds} "
-                                        f"({pct:+.1%}) — forcing re-run"
-                                    )
-                                    break
-                        if sharp_move:
-                            break
-                except Exception as e:
-                    logger.warning(f"Sharp-move detection failed: {e}")
-
-            if sharp_move:
-                # Full re-run in subprocess — re-fetches cards AND odds.
-                # Use sys.executable + absolute path so this works regardless
-                # of CWD or which python is on PATH.
-                from pathlib import Path
-                gen_script = Path(__file__).resolve().parent.parent / 'generate_predictions.py'
-                subprocess.run(
-                    [sys.executable, str(gen_script), race_date],
-                    check=False, timeout=300,
+                cycle_started = time.monotonic()
+                logger.info(
+                    f"R{race_no}: refresh window active; scheduled post in "
+                    f"{remaining:.0f}s"
                 )
-            else:
-                ok = await regenerate_dashboard(race_date, fetcher=fetcher, analyzer=analyzer,
-                                                db=db, odds_db=odds_db)
-                if not ok:
-                    logger.warning(
-                        f"R{race_no}: dashboard regeneration FAILED — prior dashboard "
-                        "left in place; continuing to next race window."
-                    )
+                await snapshot_odds(
+                    fetcher, race_date, race_no,
+                    odds_db=odds_db, venue=meeting_venue,
+                )
 
-            # After every pre-race window, pull results for any finished
-            # races so STRIKE/MISS badges on past races stay current. The
-            # results_fetcher is idempotent — only writes data for races
-            # that actually have results published.
+                date_str = race_date.replace('/', '')
+                race_data_path = os.path.join(
+                    os.path.dirname(os.path.dirname(__file__)),
+                    'results', f'race_data_{date_str}.json',
+                )
+                sharp_move = False
+                if os.path.exists(race_data_path):
+                    try:
+                        with open(race_data_path) as f:
+                            prev = json.load(f)
+                        prev_races = prev if isinstance(prev, list) else prev.get('races', [])
+                        for race_prev in prev_races:
+                            for h in race_prev.get('horses', [])[:2]:
+                                prev_odds = h.get('win_odds', 0)
+                                curr_odds = _look_up_latest_odds(
+                                    odds_db, race_date,
+                                    race_prev['race_number'], h['number'],
+                                )
+                                if prev_odds and curr_odds:
+                                    pct = (curr_odds - prev_odds) / prev_odds
+                                    if pct <= -0.25 or pct >= 0.40:
+                                        sharp_move = True
+                                        logger.info(
+                                            f"Sharp move on R{race_prev['race_number']} "
+                                            f"#{h['number']}: {prev_odds} → {curr_odds} "
+                                            f"({pct:+.1%}) — forcing re-run"
+                                        )
+                                        break
+                            if sharp_move:
+                                break
+                    except Exception as e:
+                        logger.warning(f"Sharp-move detection failed: {e}")
+
+                if sharp_move:
+                    from pathlib import Path
+                    gen_script = Path(__file__).resolve().parent.parent / 'generate_predictions.py'
+                    subprocess.run(
+                        [sys.executable, str(gen_script), race_date],
+                        check=False, timeout=300,
+                    )
+                else:
+                    ok = await regenerate_dashboard(
+                        race_date, fetcher=fetcher, analyzer=analyzer,
+                        db=db, odds_db=odds_db,
+                    )
+                    if not ok:
+                        logger.warning(
+                            f"R{race_no}: dashboard refresh failed; retaining prior dashboard"
+                        )
+
+                elapsed = time.monotonic() - cycle_started
+                delay = _poll_delay_seconds(remaining, elapsed)
+                if delay <= 0:
+                    continue
+                logger.info(f"R{race_no}: next refresh in {delay:.0f}s")
+                await asyncio.sleep(delay)
+
+            # Refresh results once after the scheduled post, not on every odds
+            # poll. The fetcher only merges races whose results are published.
             from pathlib import Path
             rf_script = Path(__file__).resolve().parent.parent / 'results_fetcher.py'
             try:
@@ -397,7 +426,7 @@ async def run_monitor(race_date: str):
                     [sys.executable, str(rf_script), race_date],
                     check=False, timeout=120,
                 )
-                logger.info(f"Results merge done after R{race_no} window")
+                logger.info(f"Results merge checked after R{race_no} scheduled post")
             except subprocess.TimeoutExpired:
                 logger.warning(f"Results merge timed out after R{race_no}")
 

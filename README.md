@@ -23,12 +23,15 @@ Run from the repository root. Use the actual meeting date (`YYYY/MM/DD`):
 ```bash
 ./raceday start  YYYY/MM/DD   # generate predictions and shadow records
 ./raceday live   YYYY/MM/DD   # refresh odds/predictions and merge results
+./raceday monitor YYYY/MM/DD  # poll before each race; leave running
 ./raceday finish YYYY/MM/DD   # finish ingestion, reports and database dump
 ```
 
-Repeat `live` during the meeting. It can refresh tickets before a race starts;
-started races are frozen. The latest dashboard is
-`results/racing_dashboard.html`.
+`live` is a one-shot refresh. `monitor` refreshes every five minutes starting
+30 minutes before each scheduled post, then every minute in the final five
+minutes. It refreshes odds and the current HKJC race-card fields and may update
+pre-race tickets; tickets are frozen at scheduled post. Keep the monitor process
+running through the meeting. The latest dashboard is `results/racing_dashboard.html`.
 
 ## Project Structure
 

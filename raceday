@@ -4,6 +4,7 @@
 #   raceday                  # interactive looping menu (pick date once, run phases)
 #   raceday start            # one-shot: AM setup     (date defaults to today)
 #   raceday live             # one-shot: fresh odds + results
+#   raceday monitor          # scheduled pre-race refreshes through the meeting
 #   raceday finish           # one-shot: ingest + dump
 #   raceday live 2026/05/24  # explicit date (accepts / or - separators)
 #   raceday finish --skip-dump
@@ -31,16 +32,18 @@ read -r d || { echo; exit 0; }
 while true; do
   echo
   echo "Race day — $date"
-  echo "  1) start    predictions + shadow + tier-B   (AM, once)"
-  echo "  2) live     fresh odds + results            (repeat each race)"
-  echo "  3) finish   ingest + auto-learn + dump       (PM, once)"
+  echo "  1) start    predictions + shadow + tier-B    (AM, once)"
+  echo "  2) live     one-shot refresh + results       (manual)"
+  echo "  3) monitor  automatic pre-race refreshes     (leave running)"
+  echo "  4) finish   ingest + auto-learn + dump       (PM, once)"
   echo "  d) change date     q) quit"
   printf "Choose: "
   read -r choice || { echo; exit 0; }
   case "$choice" in
     1|start)  python3 -m scripts.raceday start  "$date" || echo "(start failed — see above)" ;;
     2|live)   python3 -m scripts.raceday live   "$date" || echo "(live failed — see above)" ;;
-    3|finish) python3 -m scripts.raceday finish "$date" || echo "(finish failed — see above)" ;;
+    3|monitor) python3 -m scripts.raceday monitor "$date" || echo "(monitor failed — see above)" ;;
+    4|finish) python3 -m scripts.raceday finish "$date" || echo "(finish failed — see above)" ;;
     d|date)   printf "New date: "; read -r d || true; [ -n "$d" ] && date="${d//-//}" ;;
     q|quit)   echo "Bye."; exit 0 ;;
     "")       echo "Bye."; exit 0 ;;
