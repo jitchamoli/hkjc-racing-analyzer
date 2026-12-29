@@ -76,21 +76,19 @@ async def fetch_race_times(fetcher: HKJCDataFetcher, race_date: str) -> list:
     Returns list of (race_number, race_time_datetime) sorted by time.
     """
     race_times = []
-    # Fetch all race cards concurrently, then process in order.
-    # Detect the venue once and pass it to every card fetch. Detecting per-race
-    # inside the gather fires 11 redundant HTTP calls and risks an inconsistent
-    # venue mid-gather (→ wrong URL → empty HTML → truncated card).
+    # Discover the official race list first, then fetch only listed races.
     venue = fetcher.api.detect_venue(race_date)
+    race_numbers = fetcher.get_race_numbers(race_date, venue=venue)
+    if not race_numbers:
+        logger.error(f"Could not discover the official race count for {race_date}")
+        return race_times
+    logger.info(f"HKJC card count: {len(race_numbers)} races")
     fetched = await asyncio.gather(
-        *(fetcher.get_race_card(race_date, rn, venue=venue) for rn in range(1, 12)),
+        *(fetcher.get_race_card(race_date, rn, venue=venue) for rn in race_numbers),
         return_exceptions=True,
     )
-    # All 11 cards are already fetched concurrently above, so there is no cost
-    # to inspecting every one. Do NOT break on an empty/error race — a single
-    # transient miss on an early race must not drop the schedule for every later
-    # race (which would blind the monitor for the rest of the meeting). Just skip
-    # empties; non-existent races (meetings with <11) simply have no time.
-    for race_no, race in enumerate(fetched, start=1):
+    # Skip an individual transient miss without dropping later official races.
+    for race_no, race in zip(race_numbers, fetched):
         if isinstance(race, Exception) or not race or not race.horses:
             logger.warning(f"Race {race_no}: empty/error — skipping (later races still scheduled)")
             continue
@@ -145,6 +143,11 @@ async def regenerate_dashboard(race_date: str, fetcher: HKJCDataFetcher = None,
         # Monitor used to default fail-open and could silently degrade
         # live recs to rule-only (GPT-5.5 R12 #3 2026-05-25).
         analyzer = analyzer or CombinedRaceAnalyzer(fail_closed_ml=True)
+        detected_venue = fetcher.api.detect_venue(race_date)
+        race_numbers = fetcher.get_race_numbers(race_date, venue=detected_venue)
+        if not race_numbers:
+            logger.error(f"Could not discover the official race count for {race_date}")
+            return False
         db = db or HorseDatabase()
         odds_db = odds_db or OddsDatabase()
 
@@ -153,22 +156,18 @@ async def regenerate_dashboard(race_date: str, fetcher: HKJCDataFetcher = None,
 
         all_races = []
 
-        # Detect venue once (avoid 11 redundant detect_venue HTTP calls + the
-        # mid-gather inconsistency risk), then fetch all cards concurrently;
-        # analyze/build stay sequential (DB).
-        detected_venue = fetcher.api.detect_venue(race_date)
+        # Fetch only official cards concurrently; analyze/build stay sequential.
         fetched = await asyncio.gather(
-            *(fetcher.get_race_card(race_date, rn, venue=detected_venue) for rn in range(1, 12)),
+            *(fetcher.get_race_card(race_date, rn, venue=detected_venue)
+              for rn in race_numbers),
             return_exceptions=True,
         )
         # Backfill blank per-race going from the meeting modal so detect_chaos
         # fires consistently here too (production-parity — see generator.py).
         backfill_meeting_going(fetched)
-        for race_no, race in enumerate(fetched, start=1):
+        for race_no, race in zip(race_numbers, fetched):
             if isinstance(race, Exception) or not race or not race.horses:
-                # Skip, do NOT break: all 11 are already fetched, so a transient
-                # empty/error on an early race must not drop every later race from
-                # the live dashboard (same rationale as fetch_race_times).
+                # Skip, do NOT break: a transient miss must not drop later races.
                 logger.warning(f"R{race_no}: empty/error — skipping (later races still rendered)")
                 continue
             analyses = analyzer.analyze_race(race)

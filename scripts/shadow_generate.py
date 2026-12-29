@@ -91,9 +91,18 @@ async def run(race_date: str, variant: str = 'rule_w', rule_w: float = 0.9) -> i
     # Close the Playwright browser before returning so it doesn't stack with
     # the production run that immediately precedes/follows (audit fix 2026-05-17).
     try:
+        venue = fetcher.api.detect_venue(race_date)
+        race_numbers = fetcher.get_race_numbers(race_date, venue=venue)
+        if not race_numbers:
+            print(f"Could not discover the official race count for {race_date}.",
+                  flush=True)
+            return 1
+        print(f"Official card count: {len(race_numbers)} races "
+              f"(R{race_numbers[0]}-R{race_numbers[-1]})", flush=True)
         # Fetch all race cards concurrently — same pattern as dashboard/generator.py
         fetched = await asyncio.gather(
-            *(fetcher.get_race_card(race_date, rn) for rn in range(1, 12)),
+            *(fetcher.get_race_card(race_date, rn, venue=venue)
+              for rn in race_numbers),
             return_exceptions=True,
         )
         # Backfill blank per-race going from the meeting modal so the shadow's
@@ -102,13 +111,13 @@ async def run(race_date: str, variant: str = 'rule_w', rule_w: float = 0.9) -> i
         backfill_meeting_going(fetched)
 
         shadow_races = []
-        for race_no, race in enumerate(fetched, start=1):
+        for race_no, race in zip(race_numbers, fetched):
             if isinstance(race, Exception):
-                print(f"  Race {race_no}: fetch failed ({race}), stopping", flush=True)
-                break
+                print(f"  Race {race_no}: fetch failed ({race}), skipping", flush=True)
+                continue
             if not race or not race.horses:
-                print(f"  Race {race_no}: no data, stopping", flush=True)
-                break
+                print(f"  Race {race_no}: no data, skipping", flush=True)
+                continue
 
             analyses = analyzer.analyze_race(race)
             if not analyses:
