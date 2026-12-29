@@ -39,9 +39,16 @@ disclosure and bankroll-halt behavior are also implemented there and covered by
 
 ## Refresh and Results
 
-`./raceday live DATE` refreshes predictions/odds and then merges results. Result
-merging preserves previously saved actual results when a later fetch omits a
-race, while fresh returned results may still correct prior values. The
+`./raceday live DATE` performs a one-shot prediction/odds refresh and result
+merge. `./raceday monitor DATE` stays active through the meeting, refreshing
+every five minutes from 30 minutes before scheduled post and every minute in
+the final five minutes. Each refresh re-reads the current HKJC race card and
+odds; pre-race tickets can change and are archived, while the scheduled-post
+freeze protects started races. The live card does not ingest a separate
+pre-race injury/veterinary-notice feed.
+
+Result merging preserves previously saved actual results when a later fetch
+omits a race, while fresh returned results may still correct prior values. The
 post-off ticket freeze is distinct from this monotonic results merge.
 
 The latest dashboard is `results/racing_dashboard.html`; dated dashboards and
