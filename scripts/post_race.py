@@ -3,6 +3,7 @@
 Runs in sequence:
   1. results_fetcher.py <date> --auto-learn   — ingest finishes, retrain ML,
                                                 refresh dashboard with badges
+  1a. scripts.preoff_market_shadow --report   — score captured odds/ticket snapshots
   2. scripts.shadow_evaluate <date>           — prod vs rule_w=0.9 shadow
   2b. scripts.shadow_evaluate --variant tips  — prod vs TIPS-off shadow (fwd A/B)
   3. scripts.tier_b_evaluate <date>           — OLD vs NEW recommender
@@ -75,6 +76,13 @@ def main():
     # dead code and was removed (audit-2026-05-29 finding F).
     _run("1/6 results ingest + auto-learn",
          [sys.executable, 'results_fetcher.py', args.race_date, '--auto-learn'])
+
+    # Evaluate the immutable pre-off snapshots only after results are filled.
+    # This is shadow analytics; a missing sample or report error must not block
+    # the remaining trackers or the local DB dump.
+    _run("1a/6 pre-off market movement shadow",
+         [sys.executable, '-m', 'scripts.preoff_market_shadow', '--report',
+          '--date', args.race_date], required=False)
 
     # Official incident text is evidence for reviewing prior-run performance,
     # but remains outside production probabilities until forward-validated.
@@ -253,6 +261,7 @@ def main():
     print(f"  Cumulative shadow jockey_form:python3 -m scripts.shadow_evaluate --report --variant jockey_form")
     print(f"  Cumulative shadow TIPS:       python3 -m scripts.shadow_evaluate --report --variant tips")
     print(f"  Cumulative stake A/B:         python3 -m scripts.stake_ab --report")
+    print(f"  Pre-off market shadow:        python3 -m scripts.preoff_market_shadow --report")
     print(f"  Gate impact (BOX TRIO-5):     python3 -m scripts.gate_impact")
     print(f"  Cumulative tier B forward:    python3 -m scripts.tier_b_evaluate --report")
     print(f"  Spoiler dataset:              tracking_data/spoilers.csv")

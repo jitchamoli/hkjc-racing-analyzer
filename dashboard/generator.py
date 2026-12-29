@@ -1661,6 +1661,17 @@ async def _run_generation(fetcher, analyzer, race_date: str):
                  if hasattr(analyzer, 'ml_analyzer') else '')
     db.log_predictions(race_date, all_races, model_version=model_ver)
 
+    # Preserve every live refresh for odds-movement research. The logger
+    # accepts only verified pre-scheduled-post snapshots and cannot change the
+    # current predictions or tickets.
+    try:
+        from scripts.preoff_market_shadow import record_card
+        count = record_card(all_races, race_date)
+        if count:
+            logger.info(f"Recorded {count} pre-off market shadow snapshots")
+    except Exception as e:
+        logger.warning(f"Pre-off market shadow capture failed: {e}")
+
     # Snapshot 60-day accuracy for the dashboard's "Recent accuracy" panel +
     # WhatsApp tier-trust footer. Safe-fallback to None when no results yet.
     try:
