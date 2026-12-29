@@ -1551,22 +1551,42 @@ async def _run_generation(fetcher, analyzer, race_date: str):
 
     all_races = []
 
+    detected_venue = fetcher.api.detect_venue(race_date)
+    race_numbers = fetcher.get_race_numbers(race_date, venue=detected_venue)
+    if not race_numbers:
+        logger.error(
+            f"Could not discover the official race count for {race_date}; "
+            "refusing to guess a race range or overwrite the dashboard."
+        )
+        raise SystemExit(3)
+    logger.info(
+        f"HKJC card count: {len(race_numbers)} races "
+        f"(R{race_numbers[0]}-R{race_numbers[-1]})"
+    )
+
     db = HorseDatabase()
     odds_db = OddsDatabase()
 
-    # Fetch all race cards concurrently (was sequential 1→11 — the main
-    # generate_predictions bottleneck). analyze/build stay sequential below
-    # since they touch the DB; only the network fetch is parallelized.
-    # Detect venue once up front — otherwise all 11 get_race_card calls each
-    # fire their own detect_venue HTTP request and could disagree mid-gather.
+    # Fetch only the official race numbers concurrently. Analyze/build stay
+    # sequential below since they touch the DB; only network fetch is parallel.
     logger.info("Fetching all race cards concurrently...")
-    detected_venue = fetcher.api.detect_venue(race_date)
     fetched = await asyncio.gather(
-        *(fetcher.get_race_card(race_date, rn, venue=detected_venue) for rn in range(1, 12)),
+        *(fetcher.get_race_card(race_date, rn, venue=detected_venue)
+          for rn in race_numbers),
         return_exceptions=True,
     )
 
     backfill_meeting_going(fetched)
+
+    missing_races = [
+        race_no for race_no, race in zip(race_numbers, fetched)
+        if isinstance(race, Exception) or not race or not race.horses
+    ]
+    if missing_races:
+        logger.error(
+            f"HKJC lists {len(race_numbers)} races for {race_date}, but card "
+            f"fetch failed for: {', '.join(f'R{n}' for n in missing_races)}"
+        )
 
     no_place = meeting_missing_place_odds(fetched)
     if no_place:

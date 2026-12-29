@@ -821,7 +821,7 @@ function setTopBetsFilter(f) {{
 
 function renderHero() {{
   // Behaviour driven by _stripView:
-  //   'race' (default) → all 11 races as cards in race order (R1, R2, ...)
+  //   'race' (default) → all meeting races as cards in race order (R1, R2, ...)
   //   'bets'           → curated stack of HIGH/MED/EDGE picks, tier-sorted,
   //                      filtered by _topBetsFilter (next vs past).
   var hero = document.getElementById('hero');
@@ -1836,7 +1836,7 @@ function setStripView(view) {{
   }}
 
   // Both views render their content into #hero via renderHero() (cards
-  // for all 11 races in race-order, or curated cards for bets).
+  // for all meeting races in race-order, or curated cards for bets).
   // The strip + race-detail panels are hidden in both — cards in the
   // hero now carry all the actionable info inline. The Top Bets
   // dedicated container is also hidden because the hero now handles
@@ -3021,7 +3021,7 @@ window.toggleCardDetail = toggleCardDetail;
 window.setTopBetsFilter = setTopBetsFilter;
 
 // ─────────────────────────────────────────────────────────────
-// Boot — Race Order is the default view (all 11 races as cards).
+// Boot — Race Order is the default view (all meeting races as cards).
 // renderStrip is still called so the hidden strip stays in sync if
 // the user toggles to a layout that needs it.
 // ─────────────────────────────────────────────────────────────

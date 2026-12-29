@@ -1559,26 +1559,11 @@ class HKJCDataFetcher:
 
         # Detect venue before fetching to avoid wrong-venue empty HTML
         venue = self.api.detect_venue(race_date)
-
-        # First, figure out how many races there are
-        html = self.api.fetch_race_card_html(race_date, 1, venue=venue)
-        if not html:
-            return day
-
-        soup = BeautifulSoup(html, "html.parser")
-        race_nums = set()
-        for a in soup.find_all("a", href=True):
-            m = re.search(r"RaceNo=(\d+)", a["href"])
-            if m:
-                race_nums.add(int(m.group(1)))
-
-        if not race_nums:
-            race_nums = {1}  # At least try race 1
-
-        day.total_races = max(race_nums) if race_nums else 0
+        race_nums = self.get_race_numbers(race_date, venue=venue)
+        day.total_races = len(race_nums)
 
         # Fetch each race
-        for rno in sorted(race_nums):
+        for rno in race_nums:
             race = await self.get_race_card(race_date, rno, venue=venue)
             if race:
                 day.races.append(race)
@@ -1586,6 +1571,22 @@ class HKJCDataFetcher:
                     day.venue = race.venue
 
         return day
+
+    def get_race_numbers(self, race_date: str, venue: str = "") -> List[int]:
+        """Discover the meeting's official race numbers from its R1 card."""
+        venue = venue or self.api.detect_venue(race_date)
+        html = self.api.fetch_race_card_html(race_date, 1, venue=venue)
+        if not html:
+            return []
+
+        soup = BeautifulSoup(html, "html.parser")
+        race_nums = {
+            int(match.group(1))
+            for anchor in soup.find_all("a", href=True)
+            if (match := re.search(r"RaceNo=(\d+)", anchor["href"]))
+            and int(match.group(1)) > 0
+        }
+        return sorted(race_nums)
 
     async def get_horse_history(
         self, horse_name: str, num_races: int = 6

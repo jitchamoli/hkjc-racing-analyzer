@@ -1,0 +1,422 @@
+{
+  "variant": "tips",
+  "tips_weight": 0.0,
+  "generated_at": "2026-12-29T12:37:35",
+  "race_date": "2026/12/29",
+  "races": [
+    {
+      "race_number": 1,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 8,
+          "horse_name": "ONLY U",
+          "win_odds": 3.0,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.2335
+        },
+        {
+          "rank": 2,
+          "horse_number": 7,
+          "horse_name": "CAN'T GO WONG",
+          "win_odds": 7.2,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1498
+        },
+        {
+          "rank": 3,
+          "horse_number": 1,
+          "horse_name": "GOOD LUCK BABE",
+          "win_odds": 5.5,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1498
+        },
+        {
+          "rank": 4,
+          "horse_number": 2,
+          "horse_name": "APOLAR FIGHTER",
+          "win_odds": 8.3,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1491
+        },
+        {
+          "rank": 5,
+          "horse_number": 5,
+          "horse_name": "STAR FIGURE",
+          "win_odds": 8.8,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0903
+        }
+      ]
+    },
+    {
+      "race_number": 2,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 1,
+          "horse_name": "PODIUM",
+          "win_odds": 2.8,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.3758
+        },
+        {
+          "rank": 2,
+          "horse_number": 2,
+          "horse_name": "VIGOR ELLEEGANT",
+          "win_odds": 6.4,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1518
+        },
+        {
+          "rank": 3,
+          "horse_number": 9,
+          "horse_name": "ALWAYS FLUKE",
+          "win_odds": 9.7,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0915
+        },
+        {
+          "rank": 4,
+          "horse_number": 3,
+          "horse_name": "LEGEND STAR",
+          "win_odds": 9.1,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.06
+        },
+        {
+          "rank": 5,
+          "horse_number": 8,
+          "horse_name": "BEAUTY GEMINI",
+          "win_odds": 10.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0542
+        }
+      ]
+    },
+    {
+      "race_number": 3,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 9,
+          "horse_name": "SYNERGY IN ACTION",
+          "win_odds": 5.1,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1714
+        },
+        {
+          "rank": 2,
+          "horse_number": 12,
+          "horse_name": "GENIUS BABY",
+          "win_odds": 5.2,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1714
+        },
+        {
+          "rank": 3,
+          "horse_number": 3,
+          "horse_name": "FRIENDS OF SHAJING",
+          "win_odds": 4.4,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1714
+        },
+        {
+          "rank": 4,
+          "horse_number": 8,
+          "horse_name": "CASA PRIMO",
+          "win_odds": 7.2,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1095
+        },
+        {
+          "rank": 5,
+          "horse_number": 7,
+          "horse_name": "GROUPER",
+          "win_odds": 11.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0678
+        }
+      ]
+    },
+    {
+      "race_number": 4,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 4,
+          "horse_name": "FLYING BOOM",
+          "win_odds": 5.7,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1524
+        },
+        {
+          "rank": 2,
+          "horse_number": 8,
+          "horse_name": "LUCK IS BACK",
+          "win_odds": 5.6,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1524
+        },
+        {
+          "rank": 3,
+          "horse_number": 6,
+          "horse_name": "WIN METHOD",
+          "win_odds": 4.6,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1524
+        },
+        {
+          "rank": 4,
+          "horse_number": 9,
+          "horse_name": "GAZELEY",
+          "win_odds": 7.1,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1516
+        },
+        {
+          "rank": 5,
+          "horse_number": 3,
+          "horse_name": "A AMERIC TE SPECSO",
+          "win_odds": 7.1,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0973
+        }
+      ]
+    },
+    {
+      "race_number": 5,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 2,
+          "horse_name": "COUNTRY PRIDE",
+          "win_odds": 3.8,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.2367
+        },
+        {
+          "rank": 2,
+          "horse_number": 1,
+          "horse_name": "JEDI SPURS",
+          "win_odds": 7.4,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1511
+        },
+        {
+          "rank": 3,
+          "horse_number": 8,
+          "horse_name": "LOOKING BRIGHT",
+          "win_odds": 5.8,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1511
+        },
+        {
+          "rank": 4,
+          "horse_number": 11,
+          "horse_name": "MAPOGO",
+          "win_odds": 10.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.097
+        },
+        {
+          "rank": 5,
+          "horse_number": 3,
+          "horse_name": "SUPER SIXTY",
+          "win_odds": 8.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.097
+        }
+      ]
+    },
+    {
+      "race_number": 6,
+      "bet_type": "QIN",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 2,
+          "horse_name": "FALCON HUNTER",
+          "win_odds": 3.2,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.3021
+        },
+        {
+          "rank": 2,
+          "horse_number": 8,
+          "horse_name": "FORZA LEADER",
+          "win_odds": 9.0,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1398
+        },
+        {
+          "rank": 3,
+          "horse_number": 10,
+          "horse_name": "BULLISH NOVA",
+          "win_odds": 6.5,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.106
+        },
+        {
+          "rank": 4,
+          "horse_number": 6,
+          "horse_name": "GRAND NOVA",
+          "win_odds": 13.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0593
+        },
+        {
+          "rank": 5,
+          "horse_number": 3,
+          "horse_name": "WORLD HERO",
+          "win_odds": 11.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0593
+        }
+      ]
+    },
+    {
+      "race_number": 7,
+      "bet_type": "BOX Q4",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 7,
+          "horse_name": "MONEY GAMES",
+          "win_odds": 2.7,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.3037
+        },
+        {
+          "rank": 2,
+          "horse_number": 3,
+          "horse_name": "WINDLORD",
+          "win_odds": 4.5,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1668
+        },
+        {
+          "rank": 3,
+          "horse_number": 5,
+          "horse_name": "FLOW WATER FLOW",
+          "win_odds": 8.1,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1006
+        },
+        {
+          "rank": 4,
+          "horse_number": 12,
+          "horse_name": "SUNDAY'S SERENADE",
+          "win_odds": 13.0,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.066
+        },
+        {
+          "rank": 5,
+          "horse_number": 1,
+          "horse_name": "FORTUNATE SON",
+          "win_odds": 19.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.0596
+        }
+      ]
+    },
+    {
+      "race_number": 8,
+      "bet_type": "BOX Q4",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 5,
+          "horse_name": "FOUR STARS ALIGN",
+          "win_odds": 2.6,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.3056
+        },
+        {
+          "rank": 2,
+          "horse_number": 1,
+          "horse_name": "SIGHT HERMOSO",
+          "win_odds": 6.8,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1564
+        },
+        {
+          "rank": 3,
+          "horse_number": 10,
+          "horse_name": "GALLANT DESIGN",
+          "win_odds": 8.8,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1073
+        },
+        {
+          "rank": 4,
+          "horse_number": 6,
+          "horse_name": "FLASHING FIGHTER",
+          "win_odds": 16.0,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.06
+        },
+        {
+          "rank": 5,
+          "horse_number": 4,
+          "horse_name": "BRIGHT DAY",
+          "win_odds": 15.0,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.06
+        }
+      ]
+    },
+    {
+      "race_number": 9,
+      "bet_type": "BOX Q",
+      "legs": [
+        {
+          "rank": 1,
+          "horse_number": 8,
+          "horse_name": "THUNDER KIT",
+          "win_odds": 5.4,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1599
+        },
+        {
+          "rank": 2,
+          "horse_number": 2,
+          "horse_name": "GIANT BALLON",
+          "win_odds": 7.1,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1591
+        },
+        {
+          "rank": 3,
+          "horse_number": 1,
+          "horse_name": "CALIFORNIA BLITZ",
+          "win_odds": 6.7,
+          "bet_recommendation": "QIN",
+          "calibrated_prob": 0.1591
+        },
+        {
+          "rank": 4,
+          "horse_number": 9,
+          "horse_name": "SENSE OF DUTY",
+          "win_odds": 7.3,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1021
+        },
+        {
+          "rank": 5,
+          "horse_number": 10,
+          "horse_name": "DOUBLE MONEY",
+          "win_odds": 7.2,
+          "bet_recommendation": "SKIP",
+          "calibrated_prob": 0.1021
+        }
+      ]
+    }
+  ]
+}

@@ -36,7 +36,8 @@ class ResultsFetcher:
         results = await self.fetcher.get_results(race_date, race_no)
         return results
 
-    async def fetch_day_results(self, race_date: str, num_races: int = 11) -> Dict[int, List[Dict]]:
+    async def fetch_day_results(self, race_date: str,
+                                num_races: Optional[int] = None) -> Dict[int, List[Dict]]:
         """Fetch results for all FINISHED races on a given day.
 
         Races are run in chronological order, so results become available in
@@ -49,11 +50,23 @@ class ResultsFetcher:
         """
         logger.info(f"Fetching all results for {race_date}")
 
+        if num_races is None:
+            race_numbers = self.fetcher.get_race_numbers(race_date)
+            if not race_numbers:
+                logger.error(
+                    f"Could not discover the official race count for {race_date}; "
+                    "not guessing a results-fetch range."
+                )
+                return {}
+        else:
+            race_numbers = list(range(1, num_races + 1))
+        logger.info(f"HKJC card count: {len(race_numbers)} races")
+
         day_results = {}
         consecutive_empty = 0
         seen_any_results = False
 
-        for race_no in range(1, num_races + 1):
+        for race_no in race_numbers:
             results = await self.fetch_race_results(race_date, race_no)
             if results:
                 day_results[race_no] = results
@@ -67,10 +80,16 @@ class ResultsFetcher:
                 # at least one finished race — those are the upcoming races
                 # and any further races are guaranteed unfinished.
                 if seen_any_results and consecutive_empty >= 2:
-                    logger.info(
-                        f"  Stopping at R{race_no}: races run in order, "
-                        f"R{race_no+1}..R{num_races} are not yet finished"
-                    )
+                    remaining = [n for n in race_numbers if n > race_no]
+                    if remaining:
+                        logger.info(
+                            f"  Stopping at R{race_no}: races run in order; "
+                            f"official remaining races {remaining} are not yet finished"
+                        )
+                    else:
+                        logger.info(
+                            f"  Stopping at R{race_no}: no later official races"
+                        )
                     break
 
         return day_results
