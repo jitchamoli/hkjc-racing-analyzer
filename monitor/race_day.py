@@ -10,6 +10,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -23,6 +24,7 @@ from dashboard.generator import (
     backfill_meeting_going,
     preflight_dashboard_ml,
 )
+from scripts.preoff_market_shadow import record_snapshot as record_preoff_shadow
 
 logging.basicConfig(
     level=logging.INFO,
@@ -351,6 +353,7 @@ async def run_monitor(race_date: str):
                     break
 
                 cycle_started = time.monotonic()
+                cycle_started_at = datetime.now(ZoneInfo('Asia/Hong_Kong'))
                 logger.info(
                     f"R{race_no}: refresh window active; scheduled post in "
                     f"{remaining:.0f}s"
@@ -409,6 +412,26 @@ async def run_monitor(race_date: str):
                         logger.warning(
                             f"R{race_no}: dashboard refresh failed; retaining prior dashboard"
                         )
+
+                # Persist a separate, immutable shadow sample from this refresh.
+                # It is deliberately downstream of prediction/ticket generation;
+                # shadow-write failures never alter the live decision path.
+                try:
+                    with open(race_data_path) as f:
+                        current_payload = json.load(f)
+                    current_races = (current_payload if isinstance(current_payload, list)
+                                     else current_payload.get('races', []))
+                    current_race = next(
+                        (r for r in current_races
+                         if int(r.get('race_number') or 0) == race_no), None,
+                    )
+                    if current_race and record_preoff_shadow(
+                        current_race, race_date, race_time,
+                        refresh_started_at=cycle_started_at,
+                    ):
+                        logger.info(f"R{race_no}: recorded pre-off market shadow sample")
+                except Exception as e:
+                    logger.warning(f"R{race_no}: shadow snapshot failed: {e}")
 
                 elapsed = time.monotonic() - cycle_started
                 delay = _poll_delay_seconds(remaining, elapsed)

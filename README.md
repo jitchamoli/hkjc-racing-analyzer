@@ -32,6 +32,12 @@ Run from the repository root. Use the actual meeting date (`YYYY/MM/DD`):
 minutes. It refreshes odds and the current HKJC race-card fields and may update
 pre-race tickets; tickets are frozen at scheduled post. Keep the monitor process
 running through the meeting. The latest dashboard is `results/racing_dashboard.html`.
+Each live generation stores immutable per-refresh runner, odds, rank and ticket
+snapshots for shadow analysis (timestamps are second-resolution). After results land, run
+`raceday finish` runs the report automatically. To run it manually, use
+`python3 -m scripts.preoff_market_shadow --report [--date YYYY/MM/DD]` to compare
+hit rates, as-of ticket ROI and closing-line value; this report never changes
+production rankings or bets.
 
 ## Project Structure
 
