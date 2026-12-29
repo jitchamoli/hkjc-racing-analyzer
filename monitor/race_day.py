@@ -57,6 +57,26 @@ def _poll_delay_seconds(remaining_seconds: float, elapsed_seconds: float) -> flo
     return min(delay_to_next_tick, remaining_after_refresh)
 
 
+def _has_prior_posted_race(race_times: list, current_race_time: datetime,
+                           now: datetime | None = None) -> bool:
+    now = now or datetime.now()
+    return any(post_time < current_race_time and post_time <= now
+               for _, post_time in race_times)
+
+
+def _refresh_published_results(race_date: str, context: str) -> None:
+    result_script = Path(__file__).resolve().parent.parent / 'results_fetcher.py'
+    try:
+        result = subprocess.run(
+            [sys.executable, str(result_script), race_date],
+            check=False, timeout=60,
+        )
+        if result.returncode:
+            logger.warning(f"Results refresh failed during {context} (exit {result.returncode})")
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Results refresh timed out during {context}")
+
+
 def _look_up_latest_odds(odds_db, race_date, race_num, horse_num):
     """Peek the most recent win_odds for a horse from odds history.
 
@@ -433,6 +453,15 @@ async def run_monitor(race_date: str):
                 except Exception as e:
                     logger.warning(f"R{race_no}: shadow snapshot failed: {e}")
 
+                # Result publication often trails the scheduled post. Retry
+                # during later races' refresh windows so an early empty check
+                # does not leave the previous race unscored until the meeting
+                # finish command.
+                if _has_prior_posted_race(race_times, race_time):
+                    _refresh_published_results(
+                        race_date, f"R{race_no} pre-off refresh",
+                    )
+
                 elapsed = time.monotonic() - cycle_started
                 delay = _poll_delay_seconds(remaining, elapsed)
                 if delay <= 0:
@@ -440,18 +469,9 @@ async def run_monitor(race_date: str):
                 logger.info(f"R{race_no}: next refresh in {delay:.0f}s")
                 await asyncio.sleep(delay)
 
-            # Refresh results once after the scheduled post, not on every odds
-            # poll. The fetcher only merges races whose results are published.
-            from pathlib import Path
-            rf_script = Path(__file__).resolve().parent.parent / 'results_fetcher.py'
-            try:
-                subprocess.run(
-                    [sys.executable, str(rf_script), race_date],
-                    check=False, timeout=120,
-                )
-                logger.info(f"Results merge checked after R{race_no} scheduled post")
-            except subprocess.TimeoutExpired:
-                logger.warning(f"Results merge timed out after R{race_no}")
+            # Make an immediate post-time attempt; subsequent race refreshes
+            # retry if HKJC has not published results yet.
+            _refresh_published_results(race_date, f"R{race_no} scheduled post")
 
         logger.info("All races processed. Monitor complete.")
     finally:
