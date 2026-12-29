@@ -44,7 +44,9 @@ merge. `./raceday monitor DATE` stays active through the meeting, refreshing
 every five minutes from 30 minutes before scheduled post and every minute in
 the final five minutes. Each refresh re-reads the current HKJC race card and
 odds; pre-race tickets can change and are archived, while the scheduled-post
-freeze protects started races. The live card does not ingest a separate
+freeze protects started races. During a later race's refresh window, the
+monitor also retries result ingestion for earlier races so delayed results can
+appear without waiting for the meeting finish. The live card does not ingest a separate
 pre-race injury/veterinary-notice feed.
 
 Result merging preserves previously saved actual results when a later fetch

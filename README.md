@@ -31,7 +31,9 @@ Run from the repository root. Use the actual meeting date (`YYYY/MM/DD`):
 30 minutes before each scheduled post, then every minute in the final five
 minutes. It refreshes odds and the current HKJC race-card fields and may update
 pre-race tickets; tickets are frozen at scheduled post. Keep the monitor process
-running through the meeting. The latest dashboard is `results/racing_dashboard.html`.
+running through the meeting. During later races it rechecks results from prior
+races after each refresh, so delayed HKJC publication need not wait for finish.
+The latest dashboard is `results/racing_dashboard.html`.
 Each live generation stores immutable per-refresh runner, odds, rank and ticket
 snapshots for shadow analysis (timestamps are second-resolution). After results land, run
 `raceday finish` runs the report automatically. To run it manually, use

@@ -1,4 +1,8 @@
-from monitor.race_day import _poll_delay_seconds, _poll_interval_seconds
+from datetime import datetime
+
+from monitor.race_day import (
+    _has_prior_posted_race, _poll_delay_seconds, _poll_interval_seconds,
+)
 
 
 def test_monitor_uses_five_minute_interval_outside_final_window():
@@ -21,6 +25,20 @@ def test_monitor_skips_missed_ticks_after_slow_refresh():
     assert _poll_delay_seconds(300, elapsed_seconds=60) == 60
     assert _poll_delay_seconds(300, elapsed_seconds=75) == 45
     assert _poll_delay_seconds(300, elapsed_seconds=120) == 60
+
+
+def test_monitor_rechecks_results_during_later_race_refreshes():
+    race_times = [
+        (1, datetime(2026, 12, 29, 18, 40)),
+        (2, datetime(2026, 12, 29, 19, 10)),
+    ]
+
+    assert not _has_prior_posted_race(
+        race_times, race_times[0][1], datetime(2026, 12, 29, 18, 45))
+    assert not _has_prior_posted_race(
+        race_times, race_times[1][1], datetime(2026, 12, 29, 18, 39))
+    assert _has_prior_posted_race(
+        race_times, race_times[1][1], datetime(2026, 12, 29, 18, 45))
 
 
 def test_raceday_monitor_command_dispatches_standalone_monitor(monkeypatch):
