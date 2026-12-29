@@ -13,6 +13,7 @@ import json
 import math
 from datetime import datetime
 from typing import List, Dict, Optional
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -22,6 +23,40 @@ from data.database import HorseDatabase
 import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+HKT = ZoneInfo('Asia/Hong_Kong')
+
+
+def _race_day(race_date: str):
+    for fmt in ('%Y/%m/%d', '%Y-%m-%d'):
+        try:
+            return datetime.strptime(race_date, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _scheduled_off(race_date: str, race: dict) -> Optional[datetime]:
+    raw_time = race.get('time')
+    race_day = _race_day(race_date)
+    if not isinstance(raw_time, str) or not raw_time.strip() or race_day is None:
+        return None
+    for fmt in ('%H:%M', '%I:%M %p'):
+        try:
+            race_time = datetime.strptime(raw_time.strip(), fmt).time()
+            return datetime.combine(race_day, race_time, tzinfo=HKT)
+        except ValueError:
+            pass
+    return None
+
+
+def _has_results(race: dict) -> bool:
+    if race.get('results_available'):
+        return True
+    return any(
+        horse.get('actual_position') is not None
+        or horse.get('finish_position') is not None
+        for horse in race.get('horses') or []
+    )
 
 
 class ResultsFetcher:
@@ -37,7 +72,9 @@ class ResultsFetcher:
         return results
 
     async def fetch_day_results(self, race_date: str,
-                                num_races: Optional[int] = None) -> Dict[int, List[Dict]]:
+                                num_races: Optional[int] = None,
+                                races: Optional[List[Dict]] = None,
+                                now: Optional[datetime] = None) -> Dict[int, List[Dict]]:
         """Fetch results for all FINISHED races on a given day.
 
         Races are run in chronological order, so results become available in
@@ -50,7 +87,9 @@ class ResultsFetcher:
         """
         logger.info(f"Fetching all results for {race_date}")
 
-        if num_races is None:
+        if races is not None:
+            race_numbers = [int(race['race_number']) for race in races]
+        elif num_races is None:
             race_numbers = self.fetcher.get_race_numbers(race_date)
             if not race_numbers:
                 logger.error(
@@ -61,6 +100,27 @@ class ResultsFetcher:
         else:
             race_numbers = list(range(1, num_races + 1))
         logger.info(f"HKJC card count: {len(race_numbers)} races")
+
+        if races is not None:
+            current = now or datetime.now(HKT)
+            if current.tzinfo is None:
+                current = current.replace(tzinfo=HKT)
+            today = current.astimezone(HKT).date()
+            race_day = _race_day(race_date)
+            if race_day == today:
+                race_by_number = {int(race['race_number']): race for race in races}
+                due_races = []
+                for race_no in race_numbers:
+                    race = race_by_number[race_no]
+                    scheduled_off = _scheduled_off(race_date, race)
+                    if _has_results(race) or scheduled_off is None or scheduled_off <= current:
+                        due_races.append(race_no)
+                skipped = len(race_numbers) - len(due_races)
+                if skipped:
+                    logger.info(
+                        f"Skipping {skipped} future race result checks before scheduled post"
+                    )
+                race_numbers = due_races
 
         day_results = {}
         consecutive_empty = 0
@@ -459,7 +519,7 @@ class ResultsFetcher:
             logger.error("No prediction data to update")
             return None
 
-        actual_results = await self.fetch_day_results(race_date)
+        actual_results = await self.fetch_day_results(race_date, races=predictions)
 
         if not actual_results:
             logger.warning("No actual results found - races may not be finished yet")
